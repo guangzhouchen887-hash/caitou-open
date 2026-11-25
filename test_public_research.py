@@ -23,11 +23,11 @@ class PublicResearchTests(unittest.TestCase):
             row('2025-09-30','2025-10-25',12e6),
             row('2025-06-30','2025-08-20',8e6),
         ]
-        result=recent_operating(inputs,'2026-11-25')
+        result=recent_operating(inputs,'2026-11-25','化工')
         self.assertEqual((result['state'],result['current'],result['previous'],result['yoy']),
                          ('severe',-2e6,4e6,-150))
         self.assertEqual(result['inputs'][2]['available_at'],'2026-08-15')
-        missing=recent_operating([record for record in inputs if record['available_at']!='2026-08-15'],'2026-11-25')
+        missing=recent_operating([record for record in inputs if record['available_at']!='2026-08-15'],'2026-11-25','化工')
         self.assertEqual(missing['state'],'review')
         self.assertIsNone(missing['yoy'])
 
@@ -37,16 +37,29 @@ class PublicResearchTests(unittest.TestCase):
                                        (-5e6,9e5,'review',None),(-5e6,-2e6,'review',None)]:
             with self.subTest(current=current,base=base):
                 result=recent_operating([row('2026-03-31','2026-04-20',current),
-                                         row('2025-03-31','2025-04-20',base)],'2026-05-05')
+                                         row('2025-03-31','2025-04-20',base)],'2026-05-05','制造')
                 self.assertEqual((result['state'],result['yoy']),(state,yoy))
 
     def test_operating_q4_requires_comparable_q3_inputs(self):
         row=self.operating_row
         records=[row('2025-12-31','2026-03-20',15e6),row('2025-09-30','2025-10-10',8e6),
                  row('2024-12-31','2025-03-20',16e6),row('2024-09-30','2024-10-10',8e6)]
-        self.assertEqual(recent_operating(records,'2026-04-01')['current'],7e6)
+        self.assertEqual(recent_operating(records,'2026-04-01','制造')['current'],7e6)
         records[-1]['source']='另一来源'
-        self.assertEqual(recent_operating(records,'2026-04-01')['state'],'review')
+        self.assertEqual(recent_operating(records,'2026-04-01','制造')['state'],'review')
+
+    def test_operating_changed_restatement_and_sector_do_not_trigger(self):
+        row=self.operating_row
+        records=[row('2026-09-30','2026-10-22',12e6),row('2026-06-30','2026-08-15',14e6),
+                 row('2025-09-30','2025-10-25',12e6),row('2025-06-30','2025-08-20',8e6)]
+        self.assertEqual(recent_operating(records,'2026-11-25','银行')['state'],'not_applicable')
+        self.assertEqual(recent_operating(records,'2026-11-25',None)['state'],'review')
+        self.assertEqual(recent_operating(records,'2026-11-25','制造')['state'],'severe')
+        records.append(row('2026-09-30','2026-11-10',10e6))
+        revised=recent_operating(records,'2026-11-25','制造')
+        self.assertEqual(revised['state'],'review')
+        self.assertIn('重述',revised['reason'])
+        self.assertIsNone(revised['yoy'])
 
     def test_operating_exclusion_is_opt_in_and_retains_review_cases(self):
         from simple_data import filter_result

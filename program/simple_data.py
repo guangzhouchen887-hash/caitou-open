@@ -154,7 +154,7 @@ def filter_result(rows,limits,scope,exclude_deterioration=False):
             excluded.append({'code':row['code'],'name':row['name'],'filter_state':state,'filter_reasons':reasons})
         else:
             matched.append(row)
-            operating_review+=exclude_deterioration and signal.get('state') not in ('normal','severe')
+            operating_review+=exclude_deterioration and signal.get('state') in (None,'review')
     summary={'scope':scope,'before':len(rows),'matched':len(matched),
              'excluded':len(excluded)-missing,'missing':missing}
     if exclude_deterioration:
