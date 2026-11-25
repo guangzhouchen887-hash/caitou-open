@@ -129,9 +129,9 @@ def dupont(reports):
                            missing=missing,reported_roe=reported_roe,source=row.get('source')))
     return result
 
-def filter_result(rows,limits,scope):
+def filter_result(rows,limits,scope,exclude_deterioration=False):
     matched, excluded = [], []
-    missing = 0
+    missing = operating_review = 0
     for row in rows:
         reasons = []
         for key,target in limits.items():
@@ -143,20 +143,30 @@ def filter_result(rows,limits,scope):
             else:
                 continue
             reasons.append({'key':key,'state':state,'value':value,'target':target})
+        signal=(row.get('research') or {}).get('recent_operating') or {}
+        severe=exclude_deterioration and signal.get('state')=='severe'
+        if severe:
+            reasons.append({'key':'recent_operating','state':'excluded','value':signal.get('yoy'),
+                            'target':None,'reason':signal.get('reason'),'period':signal.get('period')})
         if reasons:
-            state = 'missing' if any(r['state']=='missing' for r in reasons) else 'excluded'
+            state = 'missing' if not severe and any(r['state']=='missing' for r in reasons) else 'excluded'
             missing += state=='missing'
             excluded.append({'code':row['code'],'name':row['name'],'filter_state':state,'filter_reasons':reasons})
         else:
             matched.append(row)
-    return matched, excluded, {'scope':scope,'before':len(rows),'matched':len(matched),
-                               'excluded':len(excluded)-missing,'missing':missing}
+            operating_review+=exclude_deterioration and signal.get('state') not in ('normal','severe')
+    summary={'scope':scope,'before':len(rows),'matched':len(matched),
+             'excluded':len(excluded)-missing,'missing':missing}
+    if exclude_deterioration:
+        summary['operating_review']=operating_review
+    return matched, excluded, summary
 
 
 def list_rows(params, *, daily=False, defer_filters=False):
     def get(key):
         return params.get(key,[''])[0].strip()
     q = search_query(get('q'))
+    exclude_deterioration=get('exclude_deterioration')=='1'
     limits={key:number(get(key)) for key in FILTERS if get(key)}
     if any(v is None or (k in ('std','ratio','debt') and v<0) or
            (k=='positive' and (not v.is_integer() or not 0<=v<=5)) for k,v in limits.items()):
@@ -208,12 +218,14 @@ def list_rows(params, *, daily=False, defer_filters=False):
             saved_research=cached_research(r['code'])
             if saved_research:
                 attach_research(summary,saved_research)
+        if meta.get('demo') and r.get('demo_research'):
+            summary['research']=r['demo_research']
         rows.append(summary)
     scope=(('今日 '+str(len(rows))+' 家轮换样本') if day and online_enabled else
            '当前已收录样本' if not q else '本次公司搜索结果')
     excluded, filter_summary = [], None
-    if limits and not defer_filters:
-        rows, excluded, filter_summary=filter_result(rows,limits,scope)
+    if (limits or exclude_deterioration) and not defer_filters:
+        rows, excluded, filter_summary=filter_result(rows,limits,scope,exclude_deterioration)
     page_size=LIMIT if day else 25
     page=max(1,min(int(page),max(1,(len(rows)+page_size-1)//page_size)))
     cutoff=meta.get('cutoff') or max((r.get('report_date') or '' for r in starter_snapshot()),default='') or None
@@ -431,6 +443,7 @@ def load_daily_reports(day, codes):
 def public_list(params):
     from public_research import rank_daily
     filters={key:params[key] for key in FILTERS if params.get(key,[''])[0].strip()}
+    exclude_deterioration=params.get('exclude_deterioration',[''])[0].strip()=='1'
     live_daily=not params.get('q',[''])[0].strip() and not snapshot_metadata().get('demo') and os.getenv('CAITOU_AKSHARE')=='1'
     result = list_rows(params, daily=True, defer_filters=live_daily)
     day = result['daily_date']
@@ -457,8 +470,9 @@ def public_list(params):
             attach_research(row,data)
     result['daily_pending'] = pending
     result['daily_reports'] = sum(bool(report and report.get('rows')) for report in reports.values())
-    if filters:
-        rows, excluded, summary=filter_result(result['rows'],{key:number(value[0]) for key,value in filters.items()},result['scope'])
+    if filters or exclude_deterioration:
+        rows, excluded, summary=filter_result(result['rows'],{key:number(value[0]) for key,value in filters.items()},
+                                             result['scope'],exclude_deterioration)
         result.update(rows=rows,total=len(rows),excluded_rows=excluded,filter_summary=summary)
     boards=rank_daily(result['rows'],board_observations(codes,day))
     result['boards']=boards

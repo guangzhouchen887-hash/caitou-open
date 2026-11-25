@@ -10,6 +10,7 @@ button[aria-pressed="true"]{border-color:#32784e;background:#e7f3e9;color:#174d3
 .brand{justify-content:space-between}.brand-name{display:flex;gap:12px;align-items:center}.source-link{font-size:.95rem;font-weight:650;color:#175335;border:1px solid #a9c6ab;border-radius:9px;padding:8px 11px;text-decoration:none;background:#fbfdf9}.overview{grid-template-columns:repeat(3,minmax(0,1fr))}.metric-card>strong{white-space:nowrap}
 @media(max-width:600px){.overview{grid-template-columns:repeat(2,minmax(0,1fr))}.metric-card{padding:9px}.metric-card>strong{font-size:1.18rem}}
 @media(max-width:330px){.overview{grid-template-columns:1fr}.source-link{padding:6px}}
+.chart-readout{display:block;min-height:2.5em;margin:2px 0 8px}.chart-point{cursor:pointer}.chart-point:focus{outline:none;stroke:#175335;stroke-width:2}.trend-notes{margin:6px 0 10px;padding-left:1.2em}.trend-notes li{margin:2px 0}.source-notes p,#detail-source p{margin:5px 0}.source-notes[open],#detail-source details{padding-block:8px}.source-notes details,#detail-source details{margin:6px 0}.valuation-inputs{display:block;margin:4px 0}.operating-alert{margin:10px 0;padding:8px 12px;border-left:3px solid #b56b32;background:#fff3e5}.operating-alert p{margin:4px 0}form .operating-filter{display:flex;align-items:center;gap:8px;margin:8px 0}form .operating-filter input{min-height:auto;width:18px;height:18px}
 </style>
 <header class="masthead">
  <div class="brand"><div class="brand-name"><img src="/api/caitou-logo.svg" alt="" width="58" height="58"><h1>菜投</h1></div><a class="source-link" href="https://github.com/guangzhouchen887-hash/caitou-open" target="_blank" rel="noopener noreferrer">GitHub 源码</a></div>
@@ -28,8 +29,10 @@ __ENTRY_LINK__
   <label>资产负债率上限（%） <input id="debt" type="number" step="any" min="0" placeholder="不限"></label>
   <label>经营现金流 / 利润最低 <input id="cash" type="number" step="any" placeholder="不限"></label>
   <label>五年扣非盈利年数最低 <input id="positive" type="number" min="0" max="5" step="1" placeholder="不限"></label>
- </div><div><button type="button" id="saveFramework">保存我的框架</button><button type="button" id="applyFramework">填入我的框架</button><button type="button" id="clearFramework">清空条件</button><small id="frameworkNotice" role="status"></small></div><small>留空表示不限，你的框架仅保存在当前浏览器。</small></details>
+ </div><label class="operating-filter"><input id="exclude_deterioration" type="checkbox"> 排除近期经营显著恶化</label><small>比较最新单季扣非归母利润。上年同季至少盈利 100 万元，本期转亏或同比下降至少 50% 时触发。口径或数据不足标记待复核。</small>
+ <div><button type="button" id="saveFramework">保存我的框架</button><button type="button" id="applyFramework">填入我的框架</button><button type="button" id="clearFramework">清空条件</button><small id="frameworkNotice" role="status"></small></div><small>留空表示不限，你的框架仅保存在当前浏览器。</small></details>
 </form>
+<div class="actions"><button type="button" id="compareShortcut" aria-controls="comparePanel">比较 · 0 家</button></div>
 <div class="actions sample-shelf" id="filingSamples" hidden aria-label="可直接查看的年报"></div>
 <h2 id="list-title">每日 20 家</h2>
 <p id="status" role="status"></p>
@@ -38,20 +41,26 @@ __ENTRY_LINK__
  <button type="button" data-board="ratio">市赚率</button>
  <button type="button" data-board="dupont">杜邦 ROE</button>
  <button type="button" data-board="magic">神奇公式</button>
- <label id="boardBasisChoice" hidden>查看口径 <select id="boardBasis"><option value="comparable">同口径排名</option><option value="latest">各公司最新数据</option></select></label>
+ <label id="boardBasisChoice" hidden>查看口径 <select id="boardBasis"><option value="comparable">同日行情排名</option><option value="latest">各公司最新数据</option></select></label>
  <label id="industryChoice" hidden>行业 <select id="boardIndustry"><option value="">全部行业</option></select></label>
 </div>
 <div class="scroll" id="companies"></div>
 <div class="actions" id="pager" hidden><button id="prev">上一页</button><span id="pageText"></span><button id="next">下一页</button></div>
 </section>
 <section id="company" hidden aria-live="polite"></section>
-<section id="watchPanel" aria-label="本机观察与比较"></section>
+<section id="comparePanel" hidden aria-labelledby="compareHeading">
+ <h2 id="compareHeading" tabindex="-1">公司比较</h2>
+ <div class="actions" id="compareSelection"></div>
+ <div class="actions"><button type="button" id="runComparison" disabled>比较已选公司</button><button type="button" id="clearComparison" hidden>清空比较</button><span id="compareFeedback" role="status"></span></div>
+ <div id="compareResults" aria-live="polite"></div>
+</section>
+<section id="watchPanel" aria-label="本机观察名单"></section>
 <details class="about">
  <summary>关于菜投与周期股提醒</summary>
  <p>菜投是「菜鸟投资」。我也喜欢电影《阳光普照》里的「菜头」。写这个工具时，我是个穷逼大学生，炒股一年收益率 −10%。</p>
  <p>好公司也要结合价格看。周期股景气高点的利润上升，会压低 PE，也可能推高年报 ROE 均值。我曾因低市赚率买入周期股，从浮盈 20% 到浮亏 30%。这段经历提醒我长期持有的理由也值得持续复核。</p>
 </details>
-<details><summary>数据来源、风险与使用说明</summary>
+<details class="source-notes"><summary>数据来源、风险与使用说明</summary>
  <p><strong>权利反馈与移除：</strong>如需反馈来源或权利问题，请联系发布者并说明涉及页面及权利依据。请勿公开提交敏感资料。</p>
  <p>历史快照由维护者生成和复核，不会自动刷新。按需查询的新财报与快照分开展示；报告期更新不代表估值同步更新。</p>
  <p>本站不提供个性化交易、仓位或证券投资咨询服务，也不执行交易。市场有风险，历史表现不代表未来。作出投资决定前，请核对交易所、上市公司原始披露和行情时间，独立判断。</p>
@@ -75,19 +84,24 @@ const formulas={
  positive:[' 年','最近五个完整财年中，扣除非经常性损益后归母净利润为正的年数。']
 };
 const activeKeys=(values)=>Object.keys(filterLabels).filter(key=>Boolean(values[key]));
+const hasFilters=values=>activeKeys(values).length>0||values.exclude_deterioration==='1';
 let page=1, listSerial=0, detailSerial=0, online=false, applied={}, dailyDate=null, dailyPending=false;
-let board='ratio', displayedDaily=null, demoMode=false;
+let board='ratio', displayedDaily=null, demoMode=false, listedCodes=new Set();
 const numeric=value=>typeof value==='number'&&Number.isFinite(value);
 const format=value=>value.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const amount=value=>numeric(value)?format(value/1e8):'—';
 const metric=value=>numeric(value)?format(value):'—';
+function shortTime(value,action=''){
+ const parts=String(value||'').match(/^(\d{4})-?(\d{2})-?(\d{2})(?:[T ]?(\d{2}):?(\d{2}))?/);
+ return parts?Number(parts[2])+'月'+Number(parts[3])+'日'+(parts[4]?' '+parts[4]+':'+parts[5]:'')+action:'';
+}
 const formatIndicator=(key,value)=>key==='positive'&&numeric(value)?value+'/5':metric(value)+(numeric(value)?formulas[key][0]:'');
 const storage={
  get(key,fallback){try{return JSON.parse(localStorage.getItem('caitou.'+key))??fallback;}catch{return fallback;}},
  set(key,value){try{localStorage.setItem('caitou.'+key,JSON.stringify(value));return true;}catch{return false;}}
 };
 const detailsCache=new Map(), dailyRows=new Map();
-let watchMode=null, watched={}, compareSet=new Set(), compareSerial=0;
+let watchMode=null, watched={}, compareSet=new Map(), compareSerial=0;
 async function api(path){const response=await fetch(path,{signal:AbortSignal.timeout(32000)});const data=await response.json();if(!response.ok)throw Error(data.error||'暂时无法读取');return data;}
 function table(headers,rows){
  const t=el('table'),h=el('tr'),thead=el('thead'),body=el('tbody');headers.forEach(v=>{const th=el('th',v);th.scope='col';h.append(th);});thead.append(h);t.append(thead);
@@ -127,20 +141,28 @@ function trendChart(points,series,label){
  const xValues=points.map(p=>Date.parse(p.date));
  if(xValues.some(x=>!Number.isFinite(x)))return null;
  const values=series.flatMap(s=>points.map(p=>p[s.key]).filter(numeric));
- const lo=Math.min(...values), hi=Math.max(...values), span=Math.max(hi-lo,Math.abs(hi)*.02,.001);
+ const low=Math.min(...values), high=Math.max(...values), padding=high===low?Math.max(Math.abs(high)*.05,.01):0;
+ const lo=low-padding, hi=high+padding, span=hi-lo;
  const start=xValues[0], end=xValues.at(-1);
- const x=i=>44+(end===start?260:(xValues[i]-start)/(end-start)*508);
+ const x=i=>70+(end===start?240:(xValues[i]-start)/(end-start)*485);
  const y=value=>130-(value-lo)/span*102;
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
- svg.classList.add('chart');svg.setAttribute('viewBox','0 0 600 165');svg.setAttribute('role','img');svg.setAttribute('aria-label',label);
+ const wrap=el('div'), readout=el('small');readout.className='chart-readout';readout.setAttribute('aria-live','polite');
+ svg.classList.add('chart');svg.setAttribute('viewBox','0 0 600 165');svg.setAttribute('role','group');svg.setAttribute('aria-label',label);
  function draw(tag,attrs,text){
   const n=document.createElementNS(ns,tag);for(const [key,value] of Object.entries(attrs))n.setAttribute(key,value);
   if(text!=null)n.textContent=text;svg.append(n);return n;
  }
- if(lo<0&&hi>0)draw('line',{x1:44,x2:552,y1:y(0),y2:y(0),stroke:'#a1aab4','stroke-dasharray':'4 4'});
- draw('line',{x1:44,x2:552,y1:130,y2:130,stroke:'#bbc6bd'});
- for(const i of new Set([0,points.length-1]))draw('text',{x:x(i),y:155,'font-size':13,'text-anchor':'middle'},points[i].date);
- draw('text',{x:5,y:26,'font-size':13},format(hi));draw('text',{x:5,y:130,'font-size':13},format(lo));
+ if(lo<0&&hi>0)draw('line',{x1:70,x2:555,y1:y(0),y2:y(0),stroke:'#a1aab4','stroke-dasharray':'4 4'});
+ for(const tick of [lo,(lo+hi)/2,hi]){
+  draw('line',{x1:70,x2:555,y1:y(tick),y2:y(tick),stroke:'#dce7dc'});
+  draw('text',{x:65,y:y(tick)+5,'font-size':17,'text-anchor':'end'},tick.toLocaleString('zh-CN',{maximumFractionDigits:2,notation:'compact'}));
+ }
+ const annual=points.every(p=>/^\d{4}-12-31$/.test(p.date));
+ const displayDate=p=>annual?p.date.slice(0,4):p.date;
+ for(const i of (points.length<=6?points.map((_,i)=>i):[0,points.length-1])){
+  draw('text',{x:x(i),y:155,'font-size':annual?19:14,'text-anchor':'middle'},displayDate(points[i]));
+ }
  for(const s of series){
   let previous=null;
   points.forEach((p,i)=>{
@@ -153,7 +175,15 @@ function trendChart(points,series,label){
    previous=next;
   });
  }
- return svg;
+ const describe=p=>displayDate(p)+' · '+series.map(s=>s.label+' '+(numeric(p[s.key])?format(p[s.key]):'缺失')).join(' · ');
+ points.forEach((p,i)=>{
+  const left=i?(x(i-1)+x(i))/2:70-24, right=i<points.length-1?(x(i)+x(i+1))/2:555+24;
+  const target=draw('rect',{x:left,y:18,width:right-left,height:129,fill:'transparent',tabindex:0,role:'button','aria-label':describe(p),class:'chart-point'});
+  const select=()=>readout.textContent=describe(p);
+  target.onpointerenter=target.onfocus=target.onclick=select;
+  target.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();select();}};
+ });
+ readout.textContent=describe(points.at(-1));wrap.append(svg,readout);return wrap;
 }
 function showRoeHistory(history){
  const box=el('section');box.append(el('h3','五年 ROE：盈利能力稳不稳？'));
@@ -194,13 +224,15 @@ function showRatioHistory(history,loading=false){
   return box;
  }
  if(history.demo)box.append(el('small','以下为虚构演示。'));
- if(history.source||history.note)box.append(el('p',[history.source,history.note].filter(Boolean).join(' · ')));
- const recent=points.filter(p=>numeric(p.ratio)).at(-1);
+ const valid=points.filter(p=>numeric(p.ratio)), absent=points.filter(p=>!numeric(p.ratio));
+ box.append(el('p','共有 '+points.filter(p=>numeric(p.pe)).length+' 个 PE 记录，其中 '+valid.length+' 个可计算市赚率。'));
+ if(history.source||history.note)box.append(disclosure('历史来源与取点口径',el('p',[history.source,history.note].filter(Boolean).join(' · '))));
+ const recent=valid.at(-1);
  if(recent)box.append(el('p',recent.quote_date+' · 市赚率 '+metric(recent.ratio)+' = TTM PE '+metric(recent.pe)+' ÷ 五年年报加权 ROE 均值 '+metric(recent.roe)+'%'));
- else box.append(el('p','已取得历史行情记录。下表逐期显示市赚率暂缺的原因。'));
+ else box.append(el('small','展开缺失记录可核对 PE 和缺失原因。'));
  const chart=trendChart(points.map(p=>({...p,date:p.quote_date})),[{key:'ratio',label:'市赚率',color:'#32784e',maxGap:120}],'历史市赚率，横轴按真实日期比例显示');
  if(chart)box.append(chart,el('small','间隔超过约一个季度或缺值处留空。'));
- const historyRows=[...points].reverse().map(p=>{
+ const historyRows=rows=>[...rows].reverse().map(p=>{
   const samples=p.roe_years||[];
   const details=disclosure('计算依据',
    el('p','行情日 '+p.quote_date+' · TTM PE '+metric(p.pe)+' · 五年年报加权 ROE 均值 '+metric(p.roe)+(numeric(p.roe)?'%':'')),
@@ -211,7 +243,9 @@ function showRatioHistory(history,loading=false){
     el('p','此历史记录未收录逐年 ROE 原值。'));
   return [p.quote_date,p.latest_visible_report_date||p.report_date||'—',metric(p.pe),metric(p.roe),metric(p.ratio),p.reason||'—',details];
  });
- box.append(abbreviatedTable(['行情日','当时已知财报期（参考）','TTM PE','五年年报加权 ROE 均值 %','市赚率','说明','复算'],historyRows,5));
+ const headings=['行情日','当时已知财报期（参考）','TTM PE','五年年报加权 ROE 均值 %','市赚率','说明','复算'];
+ if(valid.length)box.append(abbreviatedTable(headings,historyRows(valid),5));
+ if(absent.length)box.append(disclosure('展开 '+absent.length+' 条市赚率缺失记录',scrollTable(headings,historyRows(absent))));
  const effects=[...points].reverse().filter(p=>numeric(p.pe_change)||numeric(p.roe_change));
  if(effects.length){
   box.append(disclosure('进阶：分开看 PE 和 ROE 的影响',
@@ -220,24 +254,39 @@ function showRatioHistory(history,loading=false){
  }
  return box;
 }
+function annualWindow(rows){
+ const byYear=new Map(rows.filter(row=>/^\d{4}-12-31$/.test(row.period)).map(row=>[row.period,row]));
+ if(!byYear.size)return [];
+ const end=Number([...byYear.keys()].sort().at(-1).slice(0,4));
+ return Array.from({length:5},(_,i)=>{const date=(end-4+i)+'-12-31';return {...byYear.get(date),date};});
+}
+function trendNotes(rows,fields){
+ const list=el('ul');list.className='trend-notes';
+ const first=rows[0], last=rows.at(-1), previous=rows.at(-2);
+ for(const [key,label,unit,scale=1] of fields){
+  if(!numeric(last?.[key]))continue;
+  const change=(from)=>{
+   if(!numeric(from?.[key]))return '数据不足';
+   const delta=(last[key]-from[key])/scale;
+   return Math.abs(delta)<.005?'基本持平':(delta<0?'下降 ':'上升 ')+metric(Math.abs(delta))+' '+unit;
+  };
+  if(numeric(first?.[key])||numeric(previous?.[key]))list.append(el('li',label+'：五年首尾'+change(first)+'，最近一年'+change(previous)+'。'));
+ }
+ return list.children.length?list:null;
+}
 function showProfitCycle(rows,history){
- const annual=new Map(rows.filter(r=>/^\d{4}-12-31$/.test(r.period)).map(r=>[r.period,r]));
  const box=section('盈利、现金流和 ROE','detail-profit');
- if(!annual.size){box.append(el('p','暂无可比较年报。'));return box;}
- const last=Number([...annual.keys()].sort().at(-1).slice(0,4));
- const periods=Array.from({length:5},(_,i)=>{const date=(last-4+i)+'-12-31';return {date,...annual.get(date)};});
+ const periods=annualWindow(rows);
+ if(!periods.length){box.append(el('p','暂无可比较年报。'));return box;}
+ const notes=trendNotes(periods,[['roe','加权 ROE','个百分点'],['profit','归母利润','亿元',1e8],['deduct','扣非利润','亿元',1e8],['ocf','经营现金流','亿元',1e8]]);
+ if(notes)box.append(notes);
  const points=periods.map(r=>Object.fromEntries([['date',r.date],...['profit','deduct','ocf'].map(key=>[key,numeric(r[key])?r[key]/1e8:null])]));
  const chart=trendChart(points,[
   {key:'profit',label:'归母利润',color:'#287748'},{key:'deduct',label:'扣非利润',color:'#76539c'},{key:'ocf',label:'经营现金流',color:'#435b76'}
  ],'归母利润、扣非利润与经营现金流年度趋势，单位亿元');
  if(chart)box.append(chart,el('small','绿线为归母利润，紫线为扣非利润，蓝灰线为经营现金流，单位均为亿元。缺值处不连线。'));
- box.append(scrollTable(['财年','归母利润（亿元）','扣非利润（亿元）','经营现金流（亿元）'],periods.map(r=>[r.date.slice(0,4),amount(r.profit),amount(r.deduct),amount(r.ocf)])));
+ box.append(disclosure('展开年度盈利与现金流原值',scrollTable(['财年','归母利润（亿元）','扣非利润（亿元）','经营现金流（亿元）'],periods.map(r=>[r.date.slice(0,4),amount(r.profit),amount(r.deduct),amount(r.ocf)]))));
  const pointsROE=periods.map(r=>({year:r.date.slice(0,4),roe:r.roe??null}));
- const comparable=pointsROE.filter(r=>numeric(r.roe));
- if(comparable.length>=2){
-  const first=comparable[0], last=comparable.at(-1), difference=last.roe-first.roe;
-  if(Math.abs(difference)>=.01)box.append(el('p',first.year+' 至 '+last.year+' 年，披露加权 ROE '+(difference<0?'下降 ':'上升 ')+metric(Math.abs(difference))+' 个百分点。'));
- }
  if(pointsROE.some(r=>numeric(r.roe)))box.append(showRoeHistory({points:pointsROE,mean:history?.mean,std:history?.std}));
  return box;
 }
@@ -276,20 +325,14 @@ function showDupont(rows){
   if(latest.margin==null&&latest.parent_margin!=null)box.append(el('p','另可计算：归母净利润 ÷ 营业总收入 = '+metric(latest.parent_margin)+'%。这是归母口径的独立数值。'));
  }
  const graphs=el('div');graphs.className='trend-grid';
- const timeline=[...rows].sort((a,b)=>a.period.localeCompare(b.period)).map(r=>({...r,date:r.period}));
+ const timeline=annualWindow(rows);
  for(const [key,label] of [['margin','净利率 %'],['turnover','资产周转率（倍）'],['multiplier','权益乘数（倍）']]){
   const chart=trendChart(timeline,[{key,label,color:'#32784e'}],label+'年度变化');
   if(chart){const item=el('div');item.append(el('strong',label),chart);graphs.append(item);}
  }
  if(graphs.children.length)box.append(graphs);
- const changes=[['margin','净利率','个百分点'],['turnover','资产周转率','倍'],['multiplier','权益乘数','倍']]
-  .map(([key,label,unit])=>{
-   const values=timeline.filter(r=>numeric(r[key]));
-   if(values.length<2)return null;
-   const first=values[0],last=values.at(-1),delta=last[key]-first[key];
-   return Math.abs(delta)>=.01?first.period.slice(0,4)+' 至 '+last.period.slice(0,4)+' 年 '+label+(delta<0?'下降 ':'上升 ')+metric(Math.abs(delta))+' '+unit:null;
-  }).filter(Boolean);
- if(changes.length)box.append(el('p',changes.join('。')+'。'));
+ const notes=trendNotes(timeline,[['margin','净利率','个百分点'],['turnover','资产周转率','倍'],['multiplier','权益乘数','倍']]);
+ if(notes)box.append(notes);
  box.append(
   el('p','净利率看每元收入赚多少，资产周转率看资产用得快不快，权益乘数看用了多少杠杆。三项相乘得到近似合并 ROE，与公告披露的加权 ROE 口径不同。只比较同源年报，资产和权益用年初与年末均值。'));
  box.append(el('p','总资产周转率 = 营业总收入 ÷ 平均总资产；权益乘数 = 平均总资产 ÷ 平均合并权益。若负债率也按同一组平均余额计算，权益乘数 = 1 ÷（1 − 负债率）；不能直接用期末负债率替代。'));
@@ -308,16 +351,32 @@ function showOverview(research,fallback={}){
   const entry=overview[key]||legacy;
   const valid=numeric(entry.value);
   const card=el('div');card.className='metric-card';
-  card.append(el('small',filterLabels[key]),el('strong',formatIndicator(key,entry.value)),
-   el('small',[entry.period,valid?entry.source:entry.reason||'快照未收录所需字段'].filter(Boolean).join(' · ')),
+  card.append(el('small',filterLabels[key]),el('strong',formatIndicator(key,entry.value)));
+  if(key==='ratio'&&valid&&entry.value===quote.ratio&&numeric(quote.pe)&&numeric(quote.roe)){
+   const inputs=el('small','TTM PE '+metric(quote.pe)+' ÷ 五年 ROE 均值 '+metric(quote.roe)+'%');inputs.className='valuation-inputs';card.append(inputs);
+  }
+  card.append(el('small',[entry.period,valid?entry.source:entry.reason||'快照未收录所需字段'].filter(Boolean).join(' · ')),
    disclosure('公式与数据口径',el('p',formulas[key][1]),el('p',[entry.period,entry.source,entry.reason].filter(Boolean).join(' · ')||'按图上标注的来源及日期核对。')));
   grid.append(card);
  }
  box.append(grid);
  const asOf=[];
- if(quote.quote_time||fallback.quote_time)asOf.push('行情 '+String(quote.quote_time||fallback.quote_time).replace('T',' ').slice(0,19)+'（北京时间）');
+ const quoteTime=shortTime(quote.quote_time||fallback.quote_time);
+ if(quoteTime)asOf.push('行情 '+quoteTime+'（北京时间）');
  if(quote.report_date||fallback.report_date)asOf.push('财报期 '+(quote.report_date||fallback.report_date));
  if(asOf.length)box.append(el('p',asOf.join(' · ')));
+ return box;
+}
+function showOperatingCheck(signal){
+ const box=el('aside');box.className='operating-alert';
+ const label=signal.state==='severe'?'经营显著恶化':signal.state==='normal'?'未触发经营预警':'近期经营待复核';
+ box.append(el('strong',label),el('p',[signal.period,signal.reason].filter(Boolean).join(' · ')));
+ if(numeric(signal.current)&&numeric(signal.previous)){
+  box.append(el('small','单季扣非归母净利润 '+amount(signal.current)+' 亿元，上年同季 '+amount(signal.previous)+' 亿元'+(numeric(signal.yoy)?'，同比 '+metric(signal.yoy)+'%':'')));
+ }
+ if(signal.state==='severe')box.append(el('p','筛选中勾选「排除近期经营显著恶化」可将它移出结果。'));
+ if(signal.inputs?.length)box.append(disclosure('查看扣非利润原值与披露日',
+  scrollTable(['报告期','累计扣非归母净利润（亿元）','公告日','版本可用日','来源'],signal.inputs.map(row=>[row.period,amount(row.deduct),row.ann,row.available_at,row.source]))));
  return box;
 }
 function showMagic(magic){
@@ -344,8 +403,9 @@ function renderFinancials(target,snapshot,main){
  const items=main?.rows||snapshot.reports||[], live=main?.research, research=live||snapshot.demo_research||snapshot.research||{};
  const owner=main?.source||snapshot.report_source;
  const overview=showOverview(research,snapshot);
+ if(research.recent_operating)overview.append(showOperatingCheck(research.recent_operating));
  if(main)overview.append(el('small',[
-  main.checked_at?'查询于 '+main.checked_at:main.fetched?'查询日期 '+main.fetched:'',
+  shortTime(main.checked_at||main.fetched,'查询'),
   main.stale||main.freshness==='stale'?'上次成功结果':main.cached?'缓存结果':'',
   owner||''
  ].filter(Boolean).join(' · ')));
@@ -362,6 +422,8 @@ function renderFinancials(target,snapshot,main){
  const financial=section('原始财报与来源','detail-source');
  if(owner)financial.append(el('p',owner+' · 季报按年内累计列示。'));
  financial.append(disclosure('展开报告原值',reports(items)));
+ if(main?.checked_at||research.current?.quote_time)financial.append(disclosure('查看完整数据时点',
+  el('p','查询时点 '+(main?.checked_at||'—')),el('p','行情时点 '+(research.current?.quote_time||'—'))));
  const original=safeSource(snapshot.source_url,snapshot.source_link_label||'查看财报原公告');
  if(original)financial.append(original);
  if(live&&snapshot.reports?.length){
@@ -404,9 +466,11 @@ async function show(code,{name=code, updateLink=true}={}){
  const watch=el('button','加入观察名单');watch.type='button';
  const updateWatch=()=>watch.textContent=watched[code]?'从观察名单移除':'加入观察名单';
  updateWatch();
- watch.onclick=()=>{if(watched[code]){delete watched[code];compareSet.delete(code);}else watched[code]=heading.textContent.replace(new RegExp(' '+code+'$'),'');
+ watch.onclick=()=>{if(watched[code])delete watched[code];else watched[code]=heading.textContent.replace(new RegExp(' '+code+'$'),'');
   storage.set(watchKey(),watched);updateWatch();renderWatch();};
- const share=el('a','本公司链接');share.href=new URL('#code='+code,location.href);controls.append(watch,share);
+ const share=el('a','本公司链接');share.href=new URL('#code='+code,location.href);
+ const comparisonButton=compareButton(code,()=>heading.textContent.replace(new RegExp(' '+code+'$'),''),true);
+ controls.append(watch,comparisonButton,share);
  const blocks=Object.fromEntries(['overview','profit','dupont','valuation','magic','source'].map(k=>[k,el('div')]));
  const mainStatus=el('small'), historyStatus=el('small');
  mainStatus.setAttribute('role','status');historyStatus.setAttribute('role','status');
@@ -433,9 +497,9 @@ async function show(code,{name=code, updateLink=true}={}){
    triedFresh=true;
    main={...data,research:{...data.research,history:historical}};
    detailsCache.set(code,main);render();
-   mainStatus.textContent=data.stale?'更新未完成，显示 '+(data.checked_at||data.fetched||'上次')+' 的结果。'+(data.refresh_error||''):
+   mainStatus.textContent=data.stale?'更新未完成，显示 '+(shortTime(data.checked_at||data.fetched)||'上次')+' 的结果。'+(data.refresh_error||''):
     data.rows?.length?'财报与行情查询已完成。':'上游未返回财报原值。';
-   if(!data.stale&&displayedDaily?.rows.some(row=>row.code===code))void load({quiet:true});
+   if(!data.stale&&listedCodes.has(code)&&(displayedDaily||applied.exclude_deterioration==='1'))void load({quiet:true});
   }catch(e){if(id===detailSerial)mainStatus.textContent='更新未完成，保留可用结果。'+e.message;}
   finally{refresh.disabled=false;}
  }
@@ -454,7 +518,7 @@ async function show(code,{name=code, updateLink=true}={}){
    }else if(!historical?.points?.length){
     historical={reason:series?.reason||'上游暂无可用历史估值。'};
    }
-   historyStatus.textContent=data.stale?'更新未完成，显示 '+(data.checked_at||data.fetched||'上次')+' 的历史结果。'+(data.refresh_error||''):
+   historyStatus.textContent=data.stale?'更新未完成，显示 '+(shortTime(data.checked_at||data.fetched)||'上次')+' 的历史结果。'+(data.refresh_error||''):
     !series?.points?.length&&historical?.points?.length?'本次未取得历史估值，已保留上次结果。':'';
    refreshHistory.hidden=!data.stale&&Boolean(series?.points?.length);
   }catch(e){if(id===detailSerial){
@@ -496,54 +560,186 @@ const watchKey=()=>demoMode?'demoWatch':'realWatch';
 function renderWatch(){
  const panel=get('watchPanel'), saved=Object.entries(watched), intro=el('details');
  const content=el('div');content.className='actions';
- intro.append(el('summary','观察名单与比较'+(saved.length?' · '+saved.length+' 家':'')),content);
- if(!saved.length)content.append(el('small','在详情点击「加入观察名单」，可在当前浏览器回访和比较。'));
- for(const [code,name] of saved){
-  const label=el('label'), checkbox=el('input');checkbox.type='checkbox';checkbox.checked=compareSet.has(code);
-  checkbox.setAttribute('aria-label','选中比较 '+name);
-  checkbox.onchange=()=>{if(checkbox.checked&&compareSet.size<4)compareSet.add(code);else{compareSet.delete(code);checkbox.checked=false;}};
-  label.append(checkbox,companyButton({code,name}));content.append(label);
- }
- if(saved.length){
-  const compare=el('button','并排比较已选公司');compare.type='button';
-  compare.onclick=()=>void compareCompanies(result);
-  content.append(compare,el('small','勾选 2—4 家。同行的分项更便于比较。'));
- }
- const result=el('div');result.setAttribute('role','status');
- intro.append(result);
- const previous=panel.querySelector('details')?.open;
- intro.open=Boolean(previous);
+ intro.append(el('summary','观察名单'+(saved.length?' · '+saved.length+' 家':'')),content);
+ if(!saved.length)content.append(el('small','在详情点击「加入观察名单」，可在当前浏览器回访。'));
+ for(const [code,name] of saved)content.append(companyButton({code,name},true));
+ intro.open=Boolean(panel.querySelector('details')?.open);
  panel.replaceChildren(intro);
 }
-async function compareCompanies(result){
- const codes=[...compareSet], id=++compareSerial;
- if(codes.length<2){result.textContent='请选中两家到四家公司。';return;}
- result.textContent='正在读取六项指标和杜邦分项…';
- const items=[];
- for(const code of codes){
-  const stored=await api('/api/history_company?code='+code).catch(()=>({code,name:watched[code]}));
-  if(id!==compareSerial)return;
-  let live=detailsCache.get(code);
-  if(online&&!live)live=await api('/api/akshare_financials?history=0&code='+code).catch(()=>null);
-  if(id!==compareSerial)return;
-  items.push({...stored,name:stored?.name===code?watched[code]:stored?.name||watched[code],data:live?.research||stored?.demo_research||{},queried:live?.checked_at||live?.fetched});
- }
- const valueRows=Object.entries(filterLabels).map(([key,label])=>[label,...items.map(item=>{
-  const entry=item.data.overview?.[key];const value=entry?entry.value:item[key];
-  return numeric(value)?[formatIndicator(key,value),entry?.period].filter(Boolean).join(' · '):entry?.reason||'—';
- })]);
- const dupontKeys=[['杜邦净利率 %','margin'],['总资产周转率（倍）','turnover'],['权益乘数（倍）','multiplier']];
- const profitRows=[...new Set(items.flatMap(item=>(item.data.annual||item.reports||[]).filter(r=>r.period.endsWith('-12-31')).map(r=>r.period)))].sort().slice(-5).map(period=>[
-  period.slice(0,4)+' 年归母利润（亿元）',...items.map(item=>amount((item.data.annual||item.reports||[]).find(r=>r.period===period)?.profit))
- ]);
- result.replaceChildren(scrollTable(['指标',...items.map(item=>item.name)],[
-  ['行业',...items.map(item=>item.data.industry||item.industry||'—')],...valueRows,
-  ...dupontKeys.map(([label,key])=>[label,...items.map(item=>{const d=item.data.dupont?.[0];return numeric(d?.[key])?metric(d[key])+' · '+d.period:'—';})]),
-  ...profitRows, ['行情日期',...items.map(item=>item.data.current?.quote_day||item.quote_time?.slice(0,10)||'—')],
-  ['查询时间',...items.map(item=>item.queried||'—')]
- ]));
+function compareButton(code,getName,showCount=false){
+ const button=el('button');button.type='button';button.dataset.compareCode=code;
+ button.dataset.compareShowCount=showCount?'1':'0';
+ updateComparisonButton(button);
+ button.onclick=()=>{
+  if(compareSet.has(code)){
+   compareSet.delete(code);
+   changeComparison();
+  }else if(compareSet.size<4){
+   compareSet.set(code,getName()||code);
+   changeComparison('已加入'+compareSet.size+'/4 家。');
+  }else openComparison('已选满四家，请先移除一家。');
+ };
+ return button;
 }
-function companyButton(row){const b=el('button',row.name+' '+row.code);b.type='button';b.onclick=()=>show(row.code,{name:row.name});return b;}
+function updateComparisonButton(button){
+ const selected=compareSet.has(button.dataset.compareCode);
+ const label=selected?'移出比较':'加入比较';
+ button.textContent=label+(button.dataset.compareShowCount==='1'?'（'+compareSet.size+'/4）':'');
+ button.setAttribute('aria-pressed',String(selected));
+}
+function openComparison(message=''){
+ const pane=get('comparePanel');
+ pane.hidden=false;
+ renderComparisonSelection(message);
+ get('compareHeading').focus({preventScroll:true});
+ pane.scrollIntoView({block:'start'});
+}
+function changeComparison(message=''){
+ compareSerial++;
+ get('compareResults').replaceChildren();
+ renderComparisonSelection(message);
+}
+function renderComparisonSelection(message){
+ get('compareShortcut').textContent='比较 · '+compareSet.size+' 家';
+ document.querySelectorAll('[data-compare-code]').forEach(updateComparisonButton);
+ const selection=get('compareSelection');
+ selection.replaceChildren();
+ if(!compareSet.size)selection.append(el('p','在搜索结果、今日名单或个股详情加入 2—4 家公司。'));
+ for(const [code,name] of compareSet){
+  const chip=el('span',name+' '+code+' '), remove=el('button','移除');
+  remove.type='button';remove.setAttribute('aria-label','移除 '+name);
+  remove.onclick=()=>{compareSet.delete(code);changeComparison();};
+  chip.append(remove);selection.append(chip);
+ }
+ get('runComparison').disabled=compareSet.size<2;
+ get('clearComparison').hidden=!compareSet.size;
+ if(message!==undefined)get('compareFeedback').textContent=message;
+}
+get('compareShortcut').onclick=()=>openComparison();
+get('clearComparison').onclick=()=>{compareSet.clear();changeComparison();};
+get('runComparison').onclick=()=>void compareCompanies();
+const compareFields=[['profit','归母净利润'],['deduct','扣非归母净利润'],['ocf','经营现金流']];
+const compareColors=['#247047','#744397','#335e9a','#8a4e24'];
+const annualFor=item=>new Map((item.data.annual?.length?item.data.annual:item.reports||[])
+ .filter(row=>/^\d{4}-12-31$/.test(row.period)).map(row=>[row.period,row]));
+const priorYear=period=>(Number(period.slice(0,4))-1)+'-12-31';
+const corresponding=(maps,key,period)=>maps.every(map=>numeric(map.get(period)?.[key]));
+function comparisonYears(maps){
+ const years=[...new Set(maps.flatMap(map=>[...map.keys()]))].sort();
+ if(!years.length)return [];
+ const last=Number(years.at(-1).slice(0,4));
+ return Array.from({length:5},(_,index)=>(last-4+index)+'-12-31');
+}
+function compareGrowthRow(key,label,maps,years){
+ const period=years.findLast(year=>corresponding(maps,key,year)&&corresponding(maps,key,priorYear(year)));
+ if(!period)return [label+'同比','暂无共同连续年报期间',...maps.slice(1).map(()=>'—')];
+ const previous=priorYear(period);
+ return [label+'同比 · '+period.slice(0,4)+'年',...maps.map(map=>{
+  const before=map.get(previous)[key], after=map.get(period)[key];
+  return before>0?metric((after/before-1)*100)+'%':'上年值非正，百分比不适用';
+ })];
+}
+function companyTrends(items,maps,years,key,label){
+ const block=el('div');
+ if(!years.length){block.append(el('p','暂无可对比的年报。'));return block;}
+ const grid=el('div');grid.className='trend-grid';
+ items.forEach((item,index)=>{
+  const pane=el('div');
+  pane.append(el('h4',item.name+' · '+label+'（亿元）'));
+  const points=years.map(date=>{const value=maps[index].get(date)?.[key];return {date,value:numeric(value)?value/1e8:null};});
+  const chart=trendChart(points,[{key:'value',color:compareColors[index],label}],item.name+' '+label+'（亿元）');
+  pane.append(chart||el('p','未取得可绘制的年报数据。'));grid.append(pane);
+ });
+ block.append(el('p','绝对金额 · 每家公司用独立纵轴，金额单位相同。'),grid);
+ const start=years.find(date=>corresponding(maps,key,date));
+ const growth=el('div');growth.append(el('h4','相对变化 · 共同财年为 100'));
+ if(start){
+  const series=items.map((item,i)=>({key:'stock'+i,color:compareColors[i],label:item.name,base:maps[i].get(start)[key]}));
+  const viable=series.filter(s=>s.base>0);
+  growth.append(el('p','统一基期 '+start.slice(0,4)+' 年。相对值 = 本年金额 ÷ 基期金额 × 100。'));
+  const points=years.filter(date=>date>=start).map(date=>{
+   const point={date};
+   viable.forEach(s=>{
+    const value=maps[Number(s.key.slice(5))].get(date)?.[key];
+    point[s.key]=numeric(value)?value/s.base*100:null;
+   });
+   return point;
+  });
+  if(viable.length>=2&&points.length>=2){
+   const chart=trendChart(points,viable,label+'共同基期相对变化');
+   if(chart){growth.append(chart);const legend=el('div');legend.className='actions';
+    viable.forEach(s=>{const entry=el('span',s.label);entry.style.borderBottom='3px solid '+s.color;legend.append(entry);});growth.append(legend);}
+  }else growth.append(el('p','共同财年或正基期样本不足，无法取得可比走势。'));
+  const invalid=series.filter(s=>s.base<=0);
+  if(invalid.length)growth.append(el('p',invalid.map(s=>s.label).join('、')+'的基期金额非正，相对变化不适用。'));
+ }else growth.append(el('p','所选公司缺少同一个有完整金额的共同财年。'));
+ block.append(growth);
+ return block;
+}
+async function compareCompanies(){
+ const result=get('compareResults'), codes=[...compareSet], id=++compareSerial;
+ if(codes.length<2){result.textContent='请选择两家到四家公司。';return;}
+ get('runComparison').disabled=true;
+ result.textContent='正在读取六项指标、杜邦分项和年度数据…';
+ const items=[];
+ try{
+  for(const [code,name] of codes){
+   const stored=await api('/api/history_company?code='+code).catch(()=>({code,name}));
+   if(id!==compareSerial)return;
+   let live=detailsCache.get(code);
+   let fetchError=false;
+   const age=Date.now()-Date.parse(live?.checked_at);
+   if(online&&(!live||live.stale||!Number.isFinite(age)||age>300000)){
+    try{live=await api('/api/akshare_financials?history=0&code='+code);}
+    catch{fetchError=true;}
+   }
+   if(id!==compareSerial)return;
+   const basis=live?(live.stale||fetchError?'上次联网结果':'联网快照'):
+    stored?.demo_research?'虚构演示':fetchError?'联网未取得，显示可用档案':'内置档案';
+   items.push({...stored,name:stored?.name===code?name:stored?.name||name,data:live?.research||stored?.demo_research||{},queried:live?.checked_at||live?.fetched,basis});
+  }
+  const maps=items.map(annualFor), years=comparisonYears(maps);
+  const valueRows=Object.entries(filterLabels).map(([key,label])=>[label,...items.map(item=>{
+   const entry=item.data.overview?.[key];const value=entry?entry.value:item[key];
+   return numeric(value)?[formatIndicator(key,value),entry?.period].filter(Boolean).join(' · '):entry?.reason||'—';
+  })]);
+  const dupontKeys=[['杜邦净利率 %','margin'],['总资产周转率（倍）','turnover'],['权益乘数（倍）','multiplier']];
+  const per=item=>{
+   const snapshot=item.data.current;
+   const pe=snapshot?snapshot.pe:item.pe;
+   const day=snapshot?snapshot.quote_day:item.quote_time?.slice(0,10);
+   return numeric(pe)?[metric(pe)+' 倍',day].filter(Boolean).join(' · '):snapshot?.reason||'—';
+  };
+  result.replaceChildren(scrollTable(['指标',...items.map(item=>item.name)],[
+   ['行业',...items.map(item=>item.data.industry||item.industry||'—')],
+   ['TTM 市盈率',...items.map(per)],...valueRows,
+   ...compareFields.map(([key,label])=>compareGrowthRow(key,label,maps,years)),
+   ...dupontKeys.map(([label,key])=>[label,...items.map(item=>{const d=item.data.dupont?.[0];return numeric(d?.[key])?metric(d[key])+' · '+d.period:'—';})]),
+   ['数据时点与来源',...items.map(item=>[shortTime(item.queried,'查询'),item.basis].filter(Boolean).join(' · '))]
+  ]));
+  const trends=el('div'), selector=el('select');selector.setAttribute('aria-label','比较年度指标');
+  compareFields.forEach(([key,label])=>selector.append(new Option(label,key)));
+  selector.onchange=()=>{
+   const [key,label]=compareFields.find(([key])=>key===selector.value);
+   trends.replaceChildren(companyTrends(items,maps,years,key,label));
+  };
+  selector.onchange();
+  const raw=compareFields.flatMap(([key,label])=>[...years].reverse().map(period=>[period.slice(0,4)+' 年 · '+label,...maps.map(map=>amount(map.get(period)?.[key]))]));
+  result.append(el('h3','年度趋势'),selector,trends,
+   disclosure('查看年度原值（亿元）',scrollTable(['财年与原值',...items.map(item=>item.name)],raw)));
+ }catch{
+  if(id===compareSerial)result.textContent='本次比较未完成，可以重新点击比较。';
+ }finally{
+  if(id===compareSerial)get('runComparison').disabled=compareSet.size<2;
+ }
+}
+function companyButton(row,offerCompare=false){
+ const button=el('button',row.name+' '+row.code);button.type='button';button.onclick=()=>show(row.code,{name:row.name});
+ if(!offerCompare)return button;
+ const slot=el('div');slot.className='actions';slot.style.marginTop='0';
+ slot.append(button,compareButton(row.code,()=>row.name));return slot;
+}
+
 const boardNames={ratio:['市赚率','市赚率升序，按同一行情日比较。'],
  dupont:['杜邦推导 ROE %','同一年度。有完整合并口径拆解的公司按推导 ROE 降序排列。'],
  magic:['双名次和','同一财报期和行情日。盈利收益率与资本回报率分别降序，名次和越小越靠前。']};
@@ -554,6 +750,7 @@ function drawBoard(data){
  for(const button of panel.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.board===board));
  const ranking=data.boards[board], rows=new Map(data.rows.map(row=>[row.code,row]));
  const basis=get('boardBasis'), supportsLatest=Array.isArray(ranking.latest_rows);
+ basis.options[0].textContent={ratio:'同日行情排名',dupont:'同财年排名',magic:'同日行情与同报告期排名'}[board];
  get('boardBasisChoice').hidden=!supportsLatest;
  const latest=supportsLatest&&basis.value==='latest';
  const groupLabel=group=>Array.isArray(group)?group.filter(Boolean).join(' · '):group;
@@ -572,7 +769,7 @@ function drawBoard(data){
   else if(coverage.fallback)coverageNote='较新分组尚未达到 '+coverage.required+' 家门槛，显示最近一个达标分组。';
  }
  host.append(el('p',(latest?'各公司最新值按代码排列，表中标注各自日期或财报期。':
-  boardNames[board][1]+' 当前可排名 '+ranking.rows.length+' / '+data.rows.length+' 家'+(anchored?' · '+anchored:'')+'。'+coverageNote)
+  boardNames[board][1]+(board==='dupont'?'':' 同日内各公司行情时间可能不同。')+' 当前可排名 '+ranking.rows.length+' / '+data.rows.length+' 家'+(anchored?' · '+anchored:'')+'。'+coverageNote)
   +(industry?' 当前仅展示 '+industry+(latest?'。':'，名次沿用今日全样本。'):'')+(data.daily_pending?' 数据读取中。':'')));
  const line=row=>{
   const item=rows.get(row.code);
@@ -584,10 +781,10 @@ function drawBoard(data){
    board==='magic'?(magic?.reason||(magic?.return_on_capital==null?'未取得完整原值':'行情日或财报期不同')):
    (dupont?.implied_roe!=null?'财年不同':dupont?.reason||'缺少完整的合并口径拆解');
   const explanation=valid?(board==='magic'?('盈利收益率 '+metric(magic?.earnings_yield)+'% · 资本回报率 '+metric(magic?.return_on_capital)+'%'):
-    board==='ratio'?(current?.quote_time?.replace('T',' ').slice(0,16)||''):'合并口径拆解'):description;
-  return [latest?(groupLabel(row.group)||'—'):(valid?row.place:'—'),companyButton(item),industryOf(item)||'—',valid?metric(row.value):'—',
+    board==='ratio'?shortTime(current?.quote_time):'合并口径拆解'):description;
+  return [latest?(groupLabel(row.group)||'—'):(valid?row.place:'—'),companyButton(item,true),industryOf(item)||'—',valid?metric(row.value):'—',
    ...(board==='dupont'?[metric(dupont?.margin),metric(dupont?.turnover),metric(dupont?.multiplier)]:[]),
-   explanation];
+   [explanation,operatingLabel(item)].filter(Boolean).join(' · ')];
  };
  const mainRows=latest?ranking.latest_rows:ranking.rows;
  const included=new Set(mainRows.map(row=>row.code));
@@ -604,17 +801,22 @@ function renderFilterReview(data){
  const panel=get('filterReview'), summary=data.filter_summary;
  panel.hidden=!summary;panel.replaceChildren();
  if(!summary)return;
- panel.append(el('p',(summary.scope||'筛选范围')+' · '+summary.before+' 家，符合 '+summary.matched+' 家，数据不足 '+summary.missing+' 家，不符合 '+summary.excluded+' 家。'));
+ panel.append(el('p',(summary.scope||'筛选范围')+' · '+summary.before+' 家，保留 '+summary.matched+' 家，指标数据不足 '+summary.missing+' 家，不符合 '+summary.excluded+' 家。'+(summary.operating_review?' 经营待复核 '+summary.operating_review+' 家。':'')));
  if(!data.excluded_rows?.length)return;
  const values=data.excluded_rows.map(r=>[
   companyButton(r),r.filter_state==='missing'?'数据不足':'不符合',
   (r.filter_reasons||[]).map(entry=>{
+   if(entry.key==='recent_operating')return entry.reason||'最新单季扣非利润触发经营预警';
    const label=filterLabels[entry.key]||entry.key;
    if(!numeric(entry.value))return label+'未取得';
    return label+' '+metric(entry.value)+'，设定 '+metric(entry.target);
   }).join('；')
  ]);
  panel.append(disclosure('查看未进入结果的公司',abbreviatedTable(['公司','状态','原因'],values,8)));
+}
+function operatingLabel(row){
+ const state=row.research?.recent_operating?.state;
+ return state==='severe'?'经营显著恶化':state==='review'||(!state&&applied.exclude_deterioration==='1')?'经营待复核':'';
 }
 async function load({quiet=false}={}){
  const id=++listSerial;if(!quiet)status.textContent='正在读取历史财报库…';
@@ -623,13 +825,14 @@ async function load({quiet=false}={}){
   if(id!==listSerial)return;
   online=data.online;page=data.page;dailyDate=data.daily_date;dailyPending=Boolean(data.daily_pending);
   demoMode=Boolean(data.demo);get('demoBanner').hidden=!demoMode;
-  if(watchMode!==demoMode){watchMode=demoMode;watched=storage.get(watchKey(),{});compareSet=new Set();renderWatch();}
+  if(watchMode!==demoMode){watchMode=demoMode;watched=storage.get(watchKey(),{});compareSet.clear();renderWatch();changeComparison();}
   if(dailyDate)for(const row of data.rows)dailyRows.set(row.code,row);
   const list=get('companies');list.replaceChildren();
+  listedCodes=new Set(data.rows.map(row=>row.code));
   displayedDaily=data.boards?data:null;
   get('rankTabs').hidden=!displayedDaily;
   const code=data.query||applied.q||'';
-  get('resetQuery').hidden=!code&&!activeKeys(applied).length;
+  get('resetQuery').hidden=!code&&!hasFilters(applied);
   get('list-title').textContent=dailyDate?(data.demo?'每日名单 · 虚构演示':online?'每日 20 家':'公开年报样本'):'个股查询结果';
   status.textContent=data.coverage?(data.demo?'虚构演示 · ':'历史快照 · ')+data.coverage.toLocaleString('zh-CN')+' 家'+(data.cutoff?'，财报截止 '+data.cutoff:'')+'；当前 '+data.total.toLocaleString('zh-CN')+' 家。'+(data.source?' '+data.source+'。':''):'本站暂无可展示的内置数据。';
   const extra=activeKeys(applied).filter(key=>!['roe','ratio'].includes(key));
@@ -662,19 +865,19 @@ async function load({quiet=false}={}){
     data.rows.map(r=>{
      const live=r.daily_report;
      const source=r.has_reports?'内置财报':live?'AKShare · 东方财富':r.daily_report===null?'暂未取得，可点开重试':online?'点开查财报':'暂无内置财报';
-     return [companyButton(r),r.report_date||live?.period||'—',metric(r.period_roe??live?.roe),amount(r.period_profit??live?.profit),...(hasValuation?[metric(r.roe),metric(r.ratio),r.quote_time||'—']:[]),...extra.map(key=>metric(r[key])),source];
+    return [companyButton(r,true),r.report_date||live?.period||'—',metric(r.period_roe??live?.roe),amount(r.period_profit??live?.profit),...(hasValuation?[metric(r.roe),metric(r.ratio),shortTime(r.research?.current?.quote_time||r.quote_time)||'—']:[]),...extra.map(key=>metric(r[key])),[source,operatingLabel(r)].filter(Boolean).join(' · ')];
     })));
   }else if(data.rows.length){
    const financialOnly=data.rows.every(r=>r.ratio==null&&r.quote_time==null)&&data.rows.some(r=>r.latest_annual_roe!=null);
    const headings=financialOnly?['年报 ROE %','归母净利润（亿元）']:['五年平均 ROE %','市赚率'];
    list.append(table(['公司','报告期',...headings,...extra.map(key=>filterLabels[key]),...(!financialOnly?['行情日期']:[]),'财报状态'],
-    data.rows.map(r=>[companyButton(r),r.report_date||'—',...(financialOnly?[metric(r.latest_annual_roe),amount(r.latest_annual_profit)]:[metric(r.roe),metric(r.ratio)]),...extra.map(key=>metric(r[key])),...(!financialOnly?[r.quote_time||'—']:[]),r.has_reports?'有内置财报':online?'点开查财报':'暂无内置财报'])));
+    data.rows.map(r=>[companyButton(r,true),r.report_date||'—',...(financialOnly?[metric(r.latest_annual_roe),amount(r.latest_annual_profit)]:[metric(r.roe),metric(r.ratio)]),...extra.map(key=>metric(r[key])),...(!financialOnly?[shortTime(r.research?.current?.quote_time||r.quote_time)||'—']:[]),[r.has_reports?'有内置财报':online?'点开查财报':'暂无内置财报',operatingLabel(r)].filter(Boolean).join(' · ')])));
   }
-  else if(online&&/^\d{6}$/.test(code)&&!activeKeys(applied).length){
+  else if(online&&/^\d{6}$/.test(code)&&!activeKeys(applied).length&&!data.excluded_rows?.length){
    list.append(el('p','没有内置结果，请查看该代码的联网详情。'));
    void show(code);
   }
-  else list.append(el('p',data.lookup_notice||(activeKeys(applied).length?'没有符合条件的公司，可以清空筛选再查。':online?'未找到匹配公司，请尝试完整简称或六位股票代码。':'内置目录无匹配，本站暂未开启联网查询。')));
+  else list.append(el('p',data.lookup_notice||(hasFilters(applied)?'没有符合条件的公司，可以展开筛选说明或清空筛选再查。':online?'未找到匹配公司，请尝试完整简称或六位股票代码。':'内置目录无匹配，本站暂未开启联网查询。')));
   const pages=Math.ceil(data.total/25);
   get('pager').hidden=pages<=1;get('pageText').textContent=page+' / '+pages;
   get('prev').disabled=page<=1;get('next').disabled=page>=pages;
@@ -683,8 +886,8 @@ async function load({quiet=false}={}){
   status.textContent='这次查询未完成，页面保留上次结果。'+e.message;
  }}
 }
-const readFilters=()=>Object.fromEntries(Object.keys(filterLabels).map(key=>[key,get(key).value]));
-function fillFilters(values={}){for(const key of Object.keys(filterLabels))get(key).value=values[key]??'';}
+const readFilters=()=>({...Object.fromEntries(Object.keys(filterLabels).map(key=>[key,get(key).value])),exclude_deterioration:get('exclude_deterioration').checked?'1':''});
+function fillFilters(values={}){for(const key of Object.keys(filterLabels))get(key).value=values[key]??'';get('exclude_deterioration').checked=values.exclude_deterioration==='1';}
 function closeCompany(){detailSerial++;company.hidden=true;writePermalink(null);}
 get('saveFramework').onclick=()=>{get('frameworkNotice').textContent=storage.set('framework',readFilters())?'已保存当前输入。':'当前浏览器无法保存条件。';};
 get('applyFramework').onclick=()=>{
@@ -697,7 +900,7 @@ get('resetQuery').onclick=()=>{get('q').value='';fillFilters();form.requestSubmi
 fillFilters(storage.get('lastFilters',{}));
 applied={...readFilters()};
 form.onsubmit=e=>{e.preventDefault();applied={q:get('q').value.trim(),...readFilters()};storage.set('lastFilters',readFilters());page=1;closeCompany();void load();};
-form.oninput=()=>get('searchBtn').textContent=activeKeys(readFilters()).length?'应用筛选':'查询';
+form.oninput=()=>get('searchBtn').textContent=hasFilters(readFilters())?'应用筛选':'查询';
 form.oninput();
 get('prev').onclick=()=>{page--;load();};get('next').onclick=()=>{page++;load();};
 load().then(()=>{const code=readPermalink();if(code)void show(code,{updateLink:false});});

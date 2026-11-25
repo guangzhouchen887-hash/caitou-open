@@ -89,7 +89,8 @@ async function api(path){
  if(url.pathname!=='/api/history_list')throw Error('离线演示只使用虚构快照');
  const data=structuredClone(offline.daily);
  const limits=Object.entries(Object.fromEntries(url.searchParams)).filter(([k,v])=>v!==''&&Object.hasOwn(filterLabels,k));
- if(q||limits.length){
+ const checkOperating=url.searchParams.get('exclude_deterioration')==='1';
+ if(q||limits.length||checkOperating){
   const pool=q?Object.values(offline.companies).filter(r=>r.code.includes(q)||r.name.toLowerCase().includes(q)):data.rows;
   data.excluded_rows=[];
   data.rows=pool.filter(r=>{
@@ -103,9 +104,10 @@ async function api(path){
   data.total=data.rows.length;delete data.boards;
   data.query=q;
   data.scope=q?'本次公司搜索结果':'今日演示样本';
-  if(limits.length){
+  if(limits.length||checkOperating){
    const missing=data.excluded_rows.filter(r=>r.filter_state==='missing').length;
    data.filter_summary={scope:data.scope,before:pool.length,matched:data.rows.length,excluded:data.excluded_rows.length-missing,missing};
+   if(checkOperating)data.filter_summary.operating_review=data.rows.length;
   }
   if(q)data.daily_date=null;
  }

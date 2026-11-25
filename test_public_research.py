@@ -6,10 +6,75 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent/'program'))
 from public_research import (current_ratio, dupont_reports, historical_ratio, public_magic,
-                             rank_daily, research_overview, with_revenue)
+                             rank_daily, recent_operating, research_overview, with_revenue)
 
 
 class PublicResearchTests(unittest.TestCase):
+    @staticmethod
+    def operating_row(period, available, value, source='公开财报测试源'):
+        return dict(period=period,ann=available,available_at=available,deduct=value,source=source)
+
+    def test_operating_q3_uses_standalone_not_cumulative_and_excludes_later_restatement(self):
+        row=self.operating_row
+        inputs=[
+            row('2026-09-30','2026-10-28',15e6),
+            row('2026-06-30','2026-08-15',17e6),
+            row('2026-06-30','2026-11-08',6e6),
+            row('2025-09-30','2025-10-25',12e6),
+            row('2025-06-30','2025-08-20',8e6),
+        ]
+        result=recent_operating(inputs,'2026-11-25')
+        self.assertEqual((result['state'],result['current'],result['previous'],result['yoy']),
+                         ('severe',-2e6,4e6,-150))
+        self.assertEqual(result['inputs'][2]['available_at'],'2026-08-15')
+        missing=recent_operating([record for record in inputs if record['available_at']!='2026-08-15'],'2026-11-25')
+        self.assertEqual(missing['state'],'review')
+        self.assertIsNone(missing['yoy'])
+
+    def test_operating_q1_inclusive_decline_and_small_or_loss_base(self):
+        row=self.operating_row
+        for current,base,state,yoy in [(5e6,10e6,'severe',-50),(6e6,10e6,'normal',-40),
+                                       (-5e6,9e5,'review',None),(-5e6,-2e6,'review',None)]:
+            with self.subTest(current=current,base=base):
+                result=recent_operating([row('2026-03-31','2026-04-20',current),
+                                         row('2025-03-31','2025-04-20',base)],'2026-05-05')
+                self.assertEqual((result['state'],result['yoy']),(state,yoy))
+
+    def test_operating_q4_requires_comparable_q3_inputs(self):
+        row=self.operating_row
+        records=[row('2025-12-31','2026-03-20',15e6),row('2025-09-30','2025-10-10',8e6),
+                 row('2024-12-31','2025-03-20',16e6),row('2024-09-30','2024-10-10',8e6)]
+        self.assertEqual(recent_operating(records,'2026-04-01')['current'],7e6)
+        records[-1]['source']='另一来源'
+        self.assertEqual(recent_operating(records,'2026-04-01')['state'],'review')
+
+    def test_operating_exclusion_is_opt_in_and_retains_review_cases(self):
+        from simple_data import filter_result
+        def company(code,state,roe=None):
+            return dict(code=code,name=code,roe=roe,research={'recent_operating':{'state':state,
+                         'reason':'示例说明','period':'2026-09-30','yoy':-55 if state=='severe' else None}})
+        rows=[company('01','severe'),company('02','review',20),company('03','normal',20)]
+        self.assertEqual(len(filter_result(rows,{},'日榜')[0]),3)
+        accepted,rejected,summary=filter_result(rows,{'roe':10},'日榜',True)
+        self.assertEqual([item['code'] for item in accepted],['02','03'])
+        self.assertEqual((summary['excluded'],summary['missing'],summary['operating_review']),(1,0,1))
+        self.assertEqual(rejected[0]['filter_reasons'][-1]['key'],'recent_operating')
+
+    def test_excluded_company_is_still_available_by_code(self):
+        from simple_data import RESEARCH_CACHE, company, list_rows
+        item={'code':'600873','name':'梅花生物','reports':[{'period':'2026-09-30'}]}
+        data={'checked_at':'2026-11-25T09:00:00+08:00',
+              'research':{'recent_operating':{'state':'severe','reason':'由盈转亏','period':'2026-09-30'}}}
+        with (patch('simple_data.starter_snapshot',return_value=[item]),
+              patch('simple_data.snapshot_metadata',return_value={}),
+              patch.dict('os.environ',{'CAITOU_AKSHARE':'1'}),
+              patch.dict(RESEARCH_CACHE,{('600873',False):data},clear=True)):
+            options={'q':['600873'],'exclude_deterioration':['1']}
+            result=list_rows(options,daily=True)
+            self.assertEqual(result['rows'],[])
+            self.assertEqual(result['excluded_rows'][0]['code'],'600873')
+            self.assertEqual(company('600873')['name'],'梅花生物')
+
     def test_ttm_and_available_versions(self):
         reports = [dict(period=f'{y}-12-31',available_at=f'{y+1}-04-03',roe=20,profit=100)
                    for y in range(2020,2026)]

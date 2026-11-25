@@ -24,6 +24,10 @@ OTHER_DEBT = ('LONG_LOAN', 'BOND_PAYABLE', 'LEASE_LIAB')
 FINANCE = ('银行', '保险', '证券', '金融', '信托', '期货')
 UTILITIES = ('公用', '电力', '燃气', '供水', '水务')
 MIN_ROE_PERCENT = 0.1
+OPERATING_BASE_MIN = 1_000_000
+OPERATING_DECLINE_PERCENT = 50
+OPERATING_PERIOD_MAX_AGE = 180
+PRIOR_QUARTER_END = {'06-30':'03-31','09-30':'06-30','12-31':'09-30'}
 MAGIC_BASIS = ('公开版近似口径：EBIT＝利润总额＋财务费用中的利息支出；'
                'EV＝总市值＋已披露的指定融资负债＋少数股东权益＋已披露优先股－货币资金；'
                '经营资本＝流动资产－货币资金－流动负债＋已披露的指定流动融资负债＋固定资产。'
@@ -85,6 +89,63 @@ def last_announced(rows, day, annual=False):
     return max((row['period'] for row in rows
                 if (row.get('ann') or row['available_at']) < day
                 and (not annual or row['period'].endswith('-12-31'))), default=None)
+
+
+def recent_operating(rows, day):
+    """比较归母扣非单季利润，对没有可比正基期的公司保留待复核。"""
+    from simple_data import iso_day, number
+    out=dict(state='review',period=None,prior_period=None,current=None,previous=None,yoy=None,
+             reason='',source=SOURCE,inputs=[],as_of=day,
+             rule={'minimum_base':OPERATING_BASE_MIN,'decline_percent':OPERATING_DECLINE_PERCENT})
+    try:
+        reports=known(rows,day,strict=True)
+    except ReportConflict:
+        return {**out,'reason':'同一财报版本存在冲突，单季利润待复核'}
+    newest=last_announced(rows,day)
+    if not newest or newest not in reports:
+        return {**out,'period':newest,'reason':'最新已披露财报的可用版本未收录'}
+    year,suffix=int(newest[:4]),newest[5:]
+    prior=f'{year-1}-{suffix}'
+    out.update(period=newest,prior_period=prior)
+    previous_end=PRIOR_QUARTER_END.get(suffix)
+    if suffix!='03-31' and not previous_end:
+        return {**out,'reason':'最新报告期不是标准季度'}
+    if (iso_day(day)-iso_day(newest)).days>OPERATING_PERIOD_MAX_AGE:
+        return {**out,'reason':'最近报告期距核对日超过180个自然日'}
+    periods=[newest,prior]
+    selected=[reports.get(period,{}) for period in periods]
+    if previous_end:
+        periods.extend((f'{year}-{previous_end}',f'{year-1}-{previous_end}'))
+        for closing,period in zip(selected[:2],periods[2:]):
+            # 相减时只选对应累计终值可用当日已经存在的前季财报版本。
+            matches=[row for row in rows if row['period']==period]
+            try:
+                earlier=known(matches,closing['available_at']).get(period,{}) if closing else {}
+            except ReportConflict:
+                earlier={}
+            selected.append(earlier)
+    out['inputs']=[dict(period=period, **{field:item.get(field) for field in ('deduct','ann','available_at','source')})
+                   for period,item in zip(periods,selected)]
+    values=[number(item.get('deduct')) for item in selected]
+    if any(value is None for value in values):
+        return {**out,'reason':'缺少当季、去年同期或用于相减的前季累计归母扣非利润'}
+    sources={item.get('source') for item in selected}
+    if len(sources)!=1 or not all(sources):
+        return {**out,'reason':'用于还原单季的累计财报来源不一致'}
+    current,base=values[:2]
+    if previous_end:
+        current-=values[2]
+        base-=values[3]
+    out.update(current=current,previous=base,source=next(iter(sources)))
+    if base<OPERATING_BASE_MIN:
+        return {**out,'reason':'去年同季归母扣非利润基数非正或低于100万元，同比待复核'}
+    yoy=100*(current-base)/base
+    out['yoy']=yoy
+    if current<0:
+        return {**out,'state':'severe','reason':'单季归母扣非利润由盈转亏'}
+    if yoy<=-OPERATING_DECLINE_PERCENT:
+        return {**out,'state':'severe','reason':'单季归母扣非利润同比下降至少50%'}
+    return {**out,'state':'normal','reason':'该期未触发近期经营恶化规则'}
 
 
 def current_ratio(indicators, quote, today, balances=None):
@@ -449,7 +510,7 @@ def fetch_analysis(sec, history=False, overview=False):
     current = known(indicators,day,strict=True)
     periods = sorted(current,reverse=True)
     if not periods:
-        return {'rows':[],'research':{}}
+        return {'rows':[],'research':{'recent_operating':recent_operating(indicators,day)}}
     annual = [period for period in periods if period.endswith('-12-31')][:6 if history or overview else 2]
     latest = periods[0]
     year = int(latest[:4])
@@ -487,7 +548,7 @@ def fetch_analysis(sec, history=False, overview=False):
     magic_period = ratio.get('report_date')
     if not magic_period or (today-datetime.fromisoformat(magic_period).date()).days>400:
         magic_period = None
-    research={'current':ratio,'industry':quote.get('industry'),
+    research={'current':ratio,'industry':quote.get('industry'),'recent_operating':recent_operating(indicators,day),
               'dupont':dupont_reports(balances_now,income_now,current,quote.get('industry')),
               'magic':public_magic(quote,balances_at_quote,safe(lambda:known(income,magic_day,strict=True),{}),magic_period),
               'history':None}
