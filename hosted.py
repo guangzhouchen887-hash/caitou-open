@@ -1,0 +1,103 @@
+"""菜投公开候选。默认离线演示，可选只读联网查询。"""
+import json
+import importlib.util
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import sys
+from urllib.parse import parse_qs, urlsplit
+
+PROGRAM = Path(__file__).resolve().parent / 'program'
+sys.path.insert(0,str(PROGRAM))
+import simple_data
+from public_research import rank_daily
+from version_info import VERSION_LABEL
+
+
+def configure():
+    snapshot = os.getenv('CAITOU_PUBLIC_SNAPSHOT')
+    requested = os.getenv('CAITOU_ENABLE_AKSHARE') == '1'
+    real = requested or os.getenv('CAITOU_REAL_SAMPLE') == '1'
+    online = requested and importlib.util.find_spec('akshare') is not None
+    os.environ['CAITOU_STARTER_SNAPSHOT'] = snapshot or str(PROGRAM/('filing_sample.json' if real else 'demo_snapshot.json'))
+    os.environ['CAITOU_AKSHARE'] = '1' if online else '0'
+
+
+def render_page(standalone=False):
+    return (PROGRAM/'simple.html').read_text('utf-8').replace('__VERSION_LABEL__','公开研究版 '+VERSION_LABEL).replace(
+        '__WORKSPACE_NOTICE__','演示模式使用虚构数据。可选联网模式由服务器向上游提交股票代码。').replace(
+        '__ENTRY_LINK__','' if standalone else '<p><a href="/demo">打开完整离线演示</a></p>')
+
+
+def history_list(params):
+    result = simple_data.public_list(params)
+    if result['daily_date'] and not result['demo']:
+        result['featured'] = [
+            {key:row.get(key) for key in ('code','name','report_date','source_url')}
+            for row in simple_data.starter_snapshot() if row.get('source_url') and row.get('reports')
+        ][:4]
+    if result['demo'] and result['daily_date']:
+        analyses = {row['code']:row.get('demo_research',{}) for row in simple_data.starter_snapshot()}
+        for row in result['rows']:
+            row['research']=analyses.get(row['code'],{})
+        result['boards']=rank_daily(result['rows'])
+    return result
+
+
+class Gateway(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def response(self,status,data,kind='application/json; charset=utf-8'):
+        payload=data if isinstance(data,bytes) else json.dumps(data,ensure_ascii=False,allow_nan=False).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type',kind)
+        self.send_header('Content-Length',str(len(payload)))
+        self.send_header('Cache-Control','no-store')
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Referrer-Policy','no-referrer')
+        self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_POST(self):
+        self.response(404,{'error':'公开版提供只读查询。'})
+
+    def do_GET(self):
+        path=urlsplit(self.path)
+        params=parse_qs(path.query)
+        code=params.get('code',[''])[0]
+        try:
+            if path.path=='/':
+                return self.response(200,render_page().encode('utf-8'),'text/html; charset=utf-8')
+            if path.path=='/demo':
+                return self.response(200,(PROGRAM.parent/'index.html').read_bytes(),'text/html; charset=utf-8')
+            if path.path=='/healthz':
+                return self.response(200,{'ok':True})
+            if path.path=='/api/caitou-logo.svg':
+                return self.response(200,(PROGRAM/'caitou-logo.svg').read_bytes(),'image/svg+xml')
+            if path.path=='/api/history_list':
+                return self.response(200,history_list(params))
+            if path.path=='/api/history_company':
+                return self.response(200,simple_data.company(code))
+            if path.path=='/api/akshare_financials':
+                return self.response(200,simple_data.online(code, history=params.get('history')==['1']))
+        except ValueError as error:
+            return self.response(400,{'error':str(error)})
+        except (OSError, RuntimeError) as error:
+            return self.response(503,{'error':str(error) if isinstance(error,RuntimeError) else '数据暂不可用。'})
+        self.response(404,{'error':'未找到。'})
+
+
+if __name__=='__main__':
+    if '--real' in sys.argv:
+        os.environ.update(CAITOU_REAL_SAMPLE='1', CAITOU_ENABLE_AKSHARE='1')
+    configure()
+    port=int(os.getenv('PORT','8046'))
+    address='0.0.0.0' if '--serve' in sys.argv else '127.0.0.1'
+    with ThreadingHTTPServer((address,port),Gateway) as server:
+        print(f'{VERSION_LABEL}  http://127.0.0.1:{port}/',flush=True)
+        if '--open' in sys.argv:
+            import webbrowser
+            webbrowser.open(f'http://127.0.0.1:{port}/')
+        server.serve_forever()

@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: caitou-full-web
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: CAITOU_REAL_SAMPLE
+        value: "1"
+      - key: CAITOU_ENABLE_AKSHARE
+        value: "0"

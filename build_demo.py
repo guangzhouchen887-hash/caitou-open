@@ -1,0 +1,105 @@
+"""用虚构财报生成可离线打开的网页，重用公开版指标口径。"""
+from datetime import date
+import json
+import os
+from pathlib import Path
+from statistics import pstdev
+from urllib.parse import quote
+
+from hosted import PROGRAM, configure, render_page
+from public_research import current_ratio, dupont_reports, historical_ratio, public_magic
+import simple_data
+
+ROOT = PROGRAM.parent
+DAY = date(2026,5,8)
+SOURCE = '菜投虚构财报'
+NAMES = ('青禾制造','清泉食品','竹里电器','万青运输','石径材料','云岫医药',
+         '春芽科技','暖岭服务','棠溪零售','和木家居','长乐装备','春山建材',
+         '蔚蓝软件','许山能源设备','晴岚日化','麦湾农业','蒲叶纺织','云舟零部件',
+         '山风出版','秋台仪器','海棠商贸','谷风设计','芦塘物流','松岚工艺')
+
+
+def encode(data):
+    return json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(',',':'))
+
+
+def demonstration():
+    rows=[]
+    for index,name in enumerate(NAMES,1):
+        code=f'{997000+index:06d}'
+        assets=(100+index%6*6)*1e6
+        settings=[(year,assets*(.75+.035*(year-2017))) for year in range(2017,2026)]
+        reports, income, balances = {}, {}, {}
+        for year,asset in settings:
+            period=f'{year}-12-31'
+            ann=f'{year+1}-04-22'
+            leverage=.50+index%4*.055
+            equity=asset*leverage
+            prior_equity=(asset-assets*.035)*leverage
+            roe=10+index%10 + (year-2017)*(index%3-1)*.6
+            profit=(equity+prior_equity)*roe/200
+            net=profit*1.07
+            revenue=asset*(.7+index%5*.14)
+            base=dict(period=period,ann=ann,available_at=ann,source=SOURCE)
+            reports[period]=dict(**base,roe=roe,profit=profit,deduct=profit*.95,revenue=revenue,
+                assets=asset,equity=equity,net_margin=100*net/revenue)
+            balances[period]=dict(**base,assets=asset,equity=equity,cash=.1*asset,minority=.03*equity,
+                current_assets=.46*asset,current_liabilities=.25*asset,fixed=.16*asset,
+                SHORT_LOAN=.06*asset,LONG_LOAN=.1*asset,preferred=0)
+            income[period]=dict(**base,profit=profit,net=net,revenue=revenue,ebit=net*1.28)
+        period='2025-12-31'
+        latest=reports[period]
+        latest_quote=dict(day=DAY.isoformat(),time=f'{DAY.isoformat()}T15:00:00+08:00',
+            source='虚构行情',industry='演示制造',cap=latest['profit']*(10+index%11))
+        current=current_ratio(list(reports.values()),latest_quote,DAY)
+        history=historical_ratio(list(reports.values()),[
+            {'date':day,'value':12+index%10+offset*((index%4)-1)}
+            for offset,day in enumerate(('2024-06-28','2024-09-30','2024-12-31','2025-03-31',
+                                        '2025-06-30','2025-09-30','2025-12-31','2026-03-31'))],DAY)
+        history.update(demo=True,source='菜投虚构 TTM PE',note='仅展示样本财报和估值的计算过程。')
+        detail=dict(current=current,history=history,dupont=dupont_reports(balances,income,reports),
+                    magic=public_magic(latest_quote,balances,income,period))
+        rows.append(dict(code=code,name='示例·'+name,report_date=period,reports=list(reversed(list(reports.values()))),
+            report_source=SOURCE,quote_time=latest_quote['time'],pe=current['pe'],ratio=current['ratio'],
+            roe=current['roe'],std=pstdev(reports[f'{year}-12-31']['roe'] for year in range(2021,2026)),
+            debt=100*(1-latest['equity']/latest['assets']),positive=5,demo_research=detail))
+    return dict(metadata={'demo':True,'demo_day':DAY.isoformat(),'cutoff':'2025-12-31',
+                          'source':'菜投虚构演示数据'},rows=rows)
+
+
+def main():
+    target=PROGRAM/'demo_snapshot.json'
+    target.write_text(encode(demonstration())+'\n','utf-8')
+    os.environ.update(CAITOU_ENABLE_AKSHARE='0',CAITOU_PUBLIC_SNAPSHOT=str(target))
+    configure()
+    from hosted import history_list
+    daily=history_list({})
+    offline={'daily':daily,'companies':{r['code']:simple_data.company(r['code']) for r in simple_data.starter_snapshot()}}
+    script="""
+const offline=__DATA__;
+async function api(path){
+ const url=new URL(path,'https://demo.example'), q=(url.searchParams.get('q')||'').toLowerCase().replace(/\\s/g,'');
+ if(url.pathname==='/api/history_company')return structuredClone(offline.companies[url.searchParams.get('code')]);
+ if(url.pathname!=='/api/history_list')throw Error('离线演示只使用虚构快照');
+ const data=structuredClone(offline.daily);
+ const limits=Object.entries(Object.fromEntries(url.searchParams)).filter(([k,v])=>v!==''&&Object.hasOwn(filterLabels,k));
+ if(q||limits.length){
+  const pool=q?Object.values(offline.companies).filter(r=>r.code.includes(q)||r.name.toLowerCase().includes(q)):data.rows;
+  data.rows=pool.filter(r=>limits.every(([k,v])=>r[k]!=null&&(['roe','cash','positive'].includes(k)?r[k]>=Number(v):r[k]<=Number(v))));
+  data.rows=data.rows.map(r=>({...r,has_reports:true}));
+  data.total=data.rows.length;delete data.boards;
+  if(q)data.daily_date=null;
+ }
+ return data;
+}
+""".replace('__DATA__',encode(offline).replace('<','\\u003c'))
+    page=render_page(standalone=True)
+    start=page.index('async function api(')
+    end=page.index('function table(',start)
+    page=page[:start]+script+page[end:]
+    icon=quote((PROGRAM/'caitou-logo.svg').read_text('utf-8'),safe='')
+    (ROOT/'index.html').write_text(page.replace('/api/caitou-logo.svg','data:image/svg+xml,'+icon),'utf-8')
+
+
+if __name__=='__main__':
+    main()

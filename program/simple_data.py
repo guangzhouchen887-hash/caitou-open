@@ -1,0 +1,299 @@
+"""网页版：历史文件只读；联网结果单独返回，不写入工作区。"""
+import math
+import os
+import re
+import subprocess
+import sys
+import json
+from datetime import date
+from functools import lru_cache
+from statistics import mean, pstdev
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from threading import BoundedSemaphore, Lock, Thread
+from daily_companies import CATALOG, LIMIT, beijing_day, rotate
+from lookup import CODE, public_company_suggestions, starter_snapshot, snapshot_metadata
+
+FIELDS = ('period','ann','roe','profit','deduct','revenue')
+SLOTS = BoundedSemaphore(3)
+FILTERS = {'roe': 'min', 'ratio': 'max', 'std': 'max', 'debt': 'max', 'cash': 'min', 'positive': 'min'}
+DAILY_LOCK = Lock()
+DAILY_REPORTS = {'date': None, 'rows': {}, 'pending': False}
+
+def number(value):
+    if isinstance(value,bool):return None
+    try:
+        f = float(value)
+        return f if math.isfinite(f) else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+def iso_day(value):
+    if not isinstance(value,str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}',value):
+        return None
+    try:return date.fromisoformat(value)
+    except ValueError:return None
+
+def descriptive_metrics(reports, market_cap, quote_date):
+    """归母市赚率独立于筛选；只使用行情日已知的报表。"""
+    from engine import trailing_value
+    dates = {r['period']: r for r in reports if str(r.get('ann') or '') and
+             str(r['ann']) <= quote_date and r['period'] <= quote_date}
+    latest=max(dates,default='')
+    annual=sorted((p for p in dates if p.endswith('-12-31')),reverse=True)[:5]
+    roes=[number(dates[p].get('roe')) for p in annual]
+    avg=mean(roes) if len(annual)==5 and all(x is not None for x in roes) and int(annual[0][:4])-int(annual[-1][:4])==4 else None
+    if latest and (date.fromisoformat(quote_date)-date.fromisoformat(latest)).days>400:
+        latest=''
+    profit=trailing_value(dates,latest,'profit') if latest else None
+    cap=number(market_cap)
+    pe=cap/profit if cap and cap>0 and profit is not None and profit>max(1,cap*1e-8) else None
+    ratio=pe/avg if pe is not None and avg is not None and avg>0 else None
+    reasons=[]
+    if avg is None:reasons.append('缺少连续五年加权 ROE')
+    elif avg<=0:reasons.append('五年平均 ROE 非正')
+    if profit is None:reasons.append('缺少行情日可用的 TTM 归母利润')
+    elif profit<=max(1,(cap or 0)*1e-8):reasons.append('TTM 归母利润非正或接近零')
+    if cap is None or cap<=0:reasons.append('缺少有效市值')
+    annual_rows=[dates[p] for p in annual] if len(annual)==5 and int(annual[0][:4])-int(annual[-1][:4])==4 else []
+    def annual_values(key):
+        values=[number(row.get(key)) for row in annual_rows]
+        return values if values and None not in values else None
+    ocf, profits, deduct=map(annual_values,('ocf','profit','deduct'))
+    last=dates.get(latest,{})
+    assets, liabilities=number(last.get('assets')),number(last.get('liabilities'))
+    return {'roe':avg,'pe':pe,'ratio':ratio,'metric_reason':'；'.join(reasons),'metric_report_date':latest or None,
+            'std':pstdev(roes) if avg is not None else None,
+            'debt':liabilities/assets*100 if assets and assets>0 and liabilities is not None and liabilities>=0 else None,
+            'cash':sum(ocf)/sum(profits) if ocf and profits and sum(profits)>0 else None,
+            'positive':sum(x>0 for x in deduct) if deduct else None}
+
+def dupont(reports):
+    """仅用同源完整年报；缺期不以期末余额替代平均余额。"""
+    annual={r['period']:r for r in reports if r['period'].endswith('-12-31')}
+    result=[]
+    for period,row in sorted(annual.items(),reverse=True)[:5]:
+        prior=annual.get(f'{int(period[:4])-1}-12-31',{})
+        if not row.get('source') or prior.get('source')!=row['source']:
+            prior={}
+        margin,revenue,assets,equity,start_assets,start_equity=map(number,(
+            row.get('net_margin'),row.get('revenue'),row.get('assets'),row.get('equity'),prior.get('assets'),prior.get('equity')))
+        def average(a,b):
+            return (a+b)/2 if a is not None and b is not None and a>0 and b>0 else None
+        avg_assets=average(assets,start_assets)
+        avg_equity=average(equity,start_equity)
+        turnover=number(revenue/avg_assets) if avg_assets and revenue is not None and revenue>0 else None
+        multiplier=number(avg_assets/avg_equity) if avg_assets and avg_equity else None
+        missing=[label for value,label in ((margin,'同口径净利率'),(turnover,'营收或年初年末总资产'),
+                    (multiplier,'年初年末总资产或合并权益')) if value is None]
+        parent_profit=number(row.get('profit'))
+        reported_roe=number(row.get('roe'))
+        leverage_turnover=number(turnover*multiplier) if turnover is not None and multiplier is not None else None
+        # 收入／平均权益趋近零时，反推值会被极小分母放大。
+        reverse_margin=(number(reported_roe/leverage_turnover) if reported_roe is not None and
+                        leverage_turnover is not None and leverage_turnover>1e-8 else None)
+        result.append(dict(period=period,margin=margin,turnover=turnover,multiplier=multiplier,
+                           implied_roe=number(margin*leverage_turnover) if margin is not None and leverage_turnover else None,
+                           reverse_margin=reverse_margin,
+                           parent_margin=parent_profit/revenue*100 if parent_profit is not None and revenue and revenue>0 else None,
+                           missing=missing,reported_roe=reported_roe,source=row.get('source')))
+    return result
+
+def list_rows(params, *, daily=False):
+    def get(key):
+        return params.get(key,[''])[0].strip()
+    q = ''.join(get('q').casefold().split())
+    if len(q)>80:raise ValueError('搜索内容最多 80 字')
+    if code_match := CODE.fullmatch(q):
+        q = code_match[1]
+    limits={key:number(get(key)) for key in FILTERS if get(key)}
+    if any(v is None or (k in ('std','ratio','debt') and v<0) or
+           (k=='positive' and (not v.is_integer() or not 0<=v<=5)) for k,v in limits.items()):
+        raise ValueError('筛选条件无效；上限不得为负，扣非盈利年数为 0 至 5 的整数')
+    page = get('page') or '1'
+    if not re.fullmatch(r'[0-9]{1,5}',page):raise ValueError('页码无效')
+    data = starter_snapshot()
+    meta = snapshot_metadata()
+    online_enabled = not meta.get('demo') and os.getenv('CAITOU_AKSHARE')=='1'
+    day = (iso_day(meta.get('demo_day')) or beijing_day()) if daily and not q else None
+    coverage = len(data)
+    lookup_notice = ''
+    if daily:
+        saved = {row['code']:row for row in data}
+        with_reports = {code for code, row in saved.items() if row.get('reports') or row.get('market_review',{}).get('metrics')}
+        directory = CATALOG if online_enabled else {}
+        if day:
+            codes = rotate(with_reports, day)
+            if len(codes)<LIMIT:
+                codes += rotate((set(saved)|set(directory))-with_reports, day, LIMIT-len(codes))
+            data = [saved.get(code) or {'code':code,'name':directory[code]} for code in codes]
+        else:
+            data = list(saved.values())
+            if not limits:
+                data += [{'code':code,'name':name} for code,name in directory.items() if code not in saved]
+                found = any(q in row['code'] or q in ''.join(row['name'].casefold().split()) for row in data)
+                if online_enabled and not found and not re.fullmatch(r'[0-9]{6}',q):
+                    try:
+                        data += list(public_company_suggestions(q).values())
+                        if not any(q in row['code'] or q in ''.join(row['name'].casefold().split()) for row in data):
+                            lookup_notice='未找到匹配的公司，可再试完整简称或六位股票代码。'
+                    except (OSError, ValueError):
+                        lookup_notice='公司目录服务暂不可用，可用六位股票代码查询。'
+    rows = []
+    for r in data:
+        if q and q not in r['code'] and q not in ''.join(r['name'].casefold().split()):continue
+        if any((v:=number(r.get(k))) is None or (v<target if FILTERS[k]=='min' else v>target)
+               for k,target in limits.items()):continue
+        summary={k:r.get(k) for k in ('code','name','report_date','quote_time','roe','ratio',*limits)}
+        summary['has_reports']=bool(r.get('reports') or r.get('market_review',{}).get('metrics'))
+        latest=next((p for p in (r.get('reports') or []) if p.get('period')==r.get('report_date')), {})
+        annual=str(latest.get('period','')).endswith('-12-31')
+        summary['latest_annual_roe']=number(latest.get('roe')) if annual else None
+        summary['latest_annual_profit']=number(latest.get('profit')) if annual else None
+        if day:
+            summary['period_roe']=number(latest.get('roe'))
+            summary['period_profit']=number(latest.get('profit'))
+        if 'market_review' in r:
+            summary.update(market_review=r['market_review'],report_count=len(r.get('reports',[])))
+        rows.append(summary)
+    page_size=LIMIT if day else 25
+    page=max(1,min(int(page),max(1,(len(rows)+page_size-1)//page_size)))
+    cutoff=meta.get('cutoff') or max((r.get('report_date') or '' for r in starter_snapshot()),default='') or None
+    return {'rows':rows[(page-1)*page_size:page*page_size],'total':len(rows),'coverage':coverage,'page':page,
+            'cutoff':cutoff,'source':meta.get('source'),'demo':bool(meta.get('demo')),
+            'market_preview':bool(meta.get('market_preview')),'with_data':meta.get('with_data'),
+            'multi_period':meta.get('multi_period'),'with_ratio':meta.get('with_ratio'),
+            'online':online_enabled,'daily_date':day.isoformat() if day else None,
+            'lookup_notice':lookup_notice,'query':q}
+
+def ratio_history(row):
+    metadata=snapshot_metadata()
+    points={}
+    conflicts=set()
+    cutoff=iso_day(metadata.get('cutoff'))
+    for item in (row.get('valuation_history') or [])[:25]:
+        pe,roe=number(item.get('pe')),number(item.get('roe'))
+        quote,period,available=(iso_day(item.get(key)) for key in ('quote_date','report_date','available_at'))
+        if (pe is None or roe is None or pe<=0 or roe<=0 or not quote or not period or
+            period>quote or (cutoff and period>cutoff) or (available and not period<=available<=quote)):
+            continue
+        if not metadata.get('demo') and (not available or not item.get('source') or item.get('pe_basis')!='TTM'):
+            continue
+        ratio=number(pe/roe)
+        if ratio is not None:
+            point={**item,'pe':pe,'roe':roe,'ratio':ratio}
+            if quote in points and points[quote]!=point:conflicts.add(quote)
+            points[quote]=point
+    points=[points[day] for day in sorted(points.keys()-conflicts)]
+    for old,new in zip(points,points[1:]):
+        # 固定旧 ROE 看 PE，再用新 PE 看 ROE；两项合计等于总变化。
+        at_old_roe=new['pe']/old['roe']
+        new['pe_change']=number(at_old_roe-old['ratio'])
+        new['roe_change']=number(new['ratio']-at_old_roe)
+    return {'points':points,'demo':bool(metadata.get('demo'))}
+
+def roe_history(row):
+    quote_date=iso_day((row.get('quote_time') or '')[:10])
+    known={}
+    for report in row.get('reports') or []:
+        period=report.get('period') or ''
+        if not re.fullmatch(r'[0-9]{4}-12-31',period):continue
+        available=max((report.get(key) or '' for key in ('ann','available_at','update_date','revision_date')))
+        if not quote_date or not iso_day(available) or not iso_day(period) or not period<=available<=quote_date.isoformat():continue
+        value=number(report.get('roe'))
+        known[period]=value if period not in known or known[period]==value else None
+    if not known:return {'points':[]}
+    year=int(max(known)[:4])
+    points=[{'year':y,'roe':known.get(f'{y}-12-31')} for y in range(year-4,year+1)]
+    avg,std=number(row.get('roe')),number(row.get('std'))
+    values=[p['roe'] for p in points]
+    # 只有逐年原值与筛选快照一致，才画筛选统计线。
+    matches=(None not in values and avg is not None and std is not None and
+             math.isclose(mean(values),avg,abs_tol=1e-8) and math.isclose(pstdev(values),std,abs_tol=1e-8))
+    return {'points':points,'mean':avg if matches else None,'std':std if matches else None}
+
+def company(code):
+    if not re.fullmatch(r'[0-9]{6}',code):raise ValueError('请输入六位股票代码')
+    for row in starter_snapshot():
+        if row['code']==code:return {**row,'dupont':dupont(row.get('reports') or []),'ratio_history':ratio_history(row),
+                                    'roe_history':roe_history(row)}
+    return {'code':code,'name':CATALOG.get(code,code),'reports':[]}
+
+def symbol(code):
+    if not re.fullmatch(r'[0-9]{6}',code):raise ValueError('请输入六位股票代码')
+    market='SH' if code.startswith('6') else 'SZ' if code.startswith(('0','3')) else 'BJ' if code.startswith(('4','8','9')) else None
+    if not market:raise ValueError('暂不支持该股票代码')
+    return code+'.'+market
+
+@lru_cache(maxsize=64)
+def query(sec,bucket,history=False):
+    if not SLOTS.acquire(blocking=False):raise RuntimeError('正在读取另一家公司，请稍后再试。')
+    try:
+        proc=subprocess.run([sys.executable,'-B',__file__,sec,*(['history'] if history else [])],
+                            capture_output=True,timeout=25,encoding='utf-8')
+        if proc.returncode:raise RuntimeError('AKShare 暂未取得财报（可能未安装、上游限流或字段变更）。历史财报仍可查看。')
+        return json.loads(proc.stdout)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError('AKShare 请求超时。历史财报仍可查看。') from None
+    finally:
+        SLOTS.release()
+
+def online(code, history=False):
+    if snapshot_metadata().get('demo'):raise RuntimeError('虚构演示公司没有可联网查询的财报。')
+    if os.getenv('CAITOU_AKSHARE')!='1':raise RuntimeError('本站未开启联网财报。')
+    from time import time
+    today=beijing_day().isoformat()
+    data=query(symbol(code),int(time()//300),history)
+    return {**data,'source':'AKShare · 东方财富','fetched':today}
+
+
+def load_daily_reports(day, codes):
+    """只更新当日展示的公司，给手动个股查询留一个并发名额。"""
+    def fetch(code):
+        try:
+            return online(code)
+        except (RuntimeError, ValueError, OSError):
+            return None
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = {pool.submit(fetch,code):code for code in codes}
+            for future in as_completed(jobs):
+                with DAILY_LOCK:
+                    if DAILY_REPORTS['date'] != day:
+                        for job in jobs:
+                            job.cancel()
+                        break
+                    DAILY_REPORTS['rows'][jobs[future]] = future.result()
+    finally:
+        with DAILY_LOCK:
+            if DAILY_REPORTS['date'] == day:
+                DAILY_REPORTS['pending'] = False
+
+
+def public_list(params):
+    from public_research import rank_daily
+    result = list_rows(params, daily=True)
+    day = result['daily_date']
+    if not day or not result['online'] or any(params.get(key, [''])[0] for key in FILTERS):
+        return result
+    codes = [row['code'] for row in result['rows']]
+    with DAILY_LOCK:
+        if day != DAILY_REPORTS['date']:
+            DAILY_REPORTS.update(date=day, rows={}, pending=bool(codes))
+            if codes:
+                Thread(target=load_daily_reports, args=(day, codes), daemon=True).start()
+        pending = DAILY_REPORTS['pending']
+        reports = dict(DAILY_REPORTS['rows'])
+    for row in result['rows']:
+        if row['code'] in reports:
+            data = reports[row['code']] or {}
+            rows = data.get('rows') or []
+            row['daily_report'] = rows[0] if rows else None
+            row['research'] = data.get('research') or {}
+    result['daily_pending'] = pending
+    result['daily_reports'] = sum(bool(report and report.get('rows')) for report in reports.values())
+    result['boards'] = rank_daily(result['rows'])
+    return result
+
+if __name__=='__main__':
+    from public_research import fetch_analysis
+    print(json.dumps(fetch_analysis(sys.argv[1],history='history' in sys.argv[2:]),allow_nan=False))

@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!hosted.py
+!index.html
+!requirements-web.txt
+!program/
+!program/*.py
+!program/simple.html
+!program/caitou-logo.svg
+!program/VERSION.json
+!program/demo_snapshot.json
+!program/filing_sample.json
