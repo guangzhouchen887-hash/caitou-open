@@ -39,9 +39,14 @@ class ReleaseTests(unittest.TestCase):
                     url=f'http://127.0.0.1:{server.server_port}'
                     opener=build_opener(ProxyHandler({}))
                     with opener.open(url+'/',timeout=3) as response:
-                        self.assertIn(hosted.VERSION_LABEL,response.read().decode())
+                        home=response.read().decode()
+                        self.assertIn(hosted.VERSION_LABEL,home)
+                        self.assertIn('https://github.com/guangzhouchen887-hash/caitou-open',home)
                     with opener.open(url+'/demo',timeout=3) as response:
-                        self.assertIn('菜投虚构 TTM PE',response.read().decode())
+                        demo=response.read().decode()
+                        self.assertIn('菜投虚构 TTM PE',demo)
+                        self.assertIn(hosted.VERSION_LABEL,demo)
+                        self.assertIn('各公司最新数据',demo)
                     with opener.open(url+'/api/history_list',timeout=3) as response:
                         self.assertEqual(len(json.load(response)['rows']),20)
                         self.assertIsNone(response.headers.get('Set-Cookie'))

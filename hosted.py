@@ -83,7 +83,8 @@ class Gateway(BaseHTTPRequestHandler):
             if path.path=='/api/akshare_financials':
                 mode='history-only' if params.get('section')==['history'] else params.get('history')==['1']
                 return self.response(200,simple_data.online(code, history=mode,
-                                                            cache_only=params.get('cache')==['1']))
+                                                            cache_only=params.get('cache')==['1'],
+                                                            fresh=params.get('fresh')==['1']))
         except ValueError as error:
             return self.response(400,{'error':str(error)})
         except (OSError, RuntimeError) as error:

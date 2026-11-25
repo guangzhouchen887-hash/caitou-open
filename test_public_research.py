@@ -2,6 +2,7 @@ from datetime import date
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent/'program'))
 from public_research import (current_ratio, dupont_reports, historical_ratio, public_magic,
@@ -81,6 +82,8 @@ class PublicResearchTests(unittest.TestCase):
         result = compute(balance,quote,{'ebit':100})
         self.assertEqual((result['ev'],result['capital']),(540,410))
         self.assertIn('行业',compute(balance,{**quote,'industry':'银行'},{'ebit':100})['reason'])
+        self.assertIn('行业',compute(balance,{**quote,'industry':'电力行业'},{'ebit':100})['reason'])
+        self.assertEqual(compute(balance,{**quote,'industry':'电力设备'},{'ebit':100})['state'],'ok')
         self.assertIn('过小',compute({**balance,'current_liabilities':520},quote,{'ebit':100})['reason'])
         self.assertIn('EBIT',compute(balance,quote,{})['reason'])
 
@@ -96,3 +99,79 @@ class PublicResearchTests(unittest.TestCase):
         self.assertEqual([r['code'] for r in boards['ratio']['rows']],['02','01'])
         self.assertEqual([r['code'] for r in boards['dupont']['rows']],['01','02'])
         self.assertEqual([r['place'] for r in boards['magic']['rows']],[1,1])
+
+    def test_nonfinite_inputs_do_not_break_common_board(self):
+        def item(code, ey, roc):
+            return {'code':code,'research':{'magic':{'quote_day':'2026-11-24','period':'2026-09-30',
+                                                      'earnings_yield':ey,'return_on_capital':roc}}}
+        board=rank_daily([item('01',5,10),item('02',float('nan'),20),item('03',5,float('inf'))])['magic']
+        self.assertEqual([row['code'] for row in board['rows']],['01'])
+        self.assertIsNone(board['latest_rows'][2]['value'])
+
+    def test_manual_refresh_does_not_join_a_cached_request(self):
+        from concurrent.futures import Future
+        from simple_data import REQUESTS, query
+
+        sec='000333.SZ'
+        cached=Future()
+        cached.set_result({'kind':'cached'})
+        with (patch.dict(REQUESTS,{(sec,7,False):cached},clear=True),
+              patch('simple_data._execute_query',return_value={'kind':'fresh'}) as fetch):
+            self.assertEqual(query(sec,7),{'kind':'cached'})
+            self.assertEqual(query(sec,('fresh',8)),{'kind':'fresh'})
+            fetch.assert_called_once_with(sec,('fresh',8),False)
+
+    def test_common_trade_day_uses_sufficient_coverage_and_latest_view_stays_unranked(self):
+        def result(day, ratio):
+            return {'current':{'quote_day':day,'ratio':ratio},
+                    'magic':{'quote_day':day,'period':'2026-09-30','earnings_yield':5,'return_on_capital':10}}
+        yesterday,today='2026-11-24','2026-11-25'
+        rows=[{'code':code,'research':result(today if i<3 else yesterday,i+1)}
+              for i,code in enumerate(str(i).zfill(2) for i in range(20))]
+        before=rank_daily(rows)
+        self.assertEqual(before['ratio']['group'],yesterday)
+        self.assertEqual(len(before['ratio']['rows']),17)
+        self.assertEqual(before['ratio']['coverage'],dict(eligible=20,required=11,qualified=True,
+                                                           latest_group=today,fallback=True))
+        self.assertEqual(before['ratio']['latest_rows'][0]['group'],today)
+        self.assertNotIn('place',before['ratio']['latest_rows'][0])
+        self.assertEqual(before['magic']['group'],(yesterday,'2026-09-30'))
+
+        # A current refresh must preserve the previous common-group observation.
+        old=rows[3]['research']
+        rows[3]['research']=result(today,1234)
+        after=rank_daily(rows,{'03':[old]})
+        self.assertEqual(after['ratio']['group'],yesterday)
+        previous=next(item for item in after['ratio']['rows'] if item['code']=='03')
+        self.assertEqual((previous['value'],previous['observation']['quote_day']),(4,yesterday))
+        self.assertEqual(after['ratio']['latest_rows'][3]['value'],1234)
+
+        # 上游较晚返回旧行情时，逐股视图仍应显示最新已取得的交易日。
+        earlier_query=rows[3]['research']
+        rows[3]['research']=old
+        lagged=rank_daily(rows,{'03':[earlier_query]})['ratio']['latest_rows'][3]
+        self.assertEqual((lagged['value'],lagged['group']),(1234,today))
+
+    def test_board_sync_preserves_prior_observation_on_detail_refresh(self):
+        from simple_data import DAILY_REPORTS, RESEARCH_CACHE, RESEARCH_OBSERVATIONS, public_list, record_research
+        today,yesterday='2026-11-25','2026-11-24'
+        codes=[str(i).zfill(6) for i in range(20)]
+        def research(day,ratio,checked):
+            return {'checked_at':checked,'rows':[{'period':'2026-09-30'}],'research':{
+                        'current':{'quote_day':day,'quote_time':day+'T15:00:00+08:00','ratio':ratio}}}
+        def sample(*args,**kwargs):
+            return {'daily_date':today,'online':True,'rows':[{'code':code} for code in codes]}
+        with (patch.dict(RESEARCH_CACHE,{},clear=True),patch.dict(RESEARCH_OBSERVATIONS,{},clear=True),
+              patch.dict(DAILY_REPORTS,{'date':today,'rows':{},'pending':False},clear=True),
+              patch('simple_data.list_rows',side_effect=sample)):
+            for i,code in enumerate(codes):
+                day=today if i<3 else yesterday
+                record_research(code,False,research(day,i+1,today+'T15:00:00+08:00'))
+            self.assertEqual(len(public_list({})['boards']['ratio']['rows']),17)
+            record_research(codes[3],True,research(today,1234,today+'T15:01:00+08:00'))
+            board=public_list({})['boards']['ratio']
+            self.assertEqual(board['group'],yesterday)
+            self.assertEqual(len(board['rows']),17)
+            prior=next(row for row in board['rows'] if row['code']==codes[3])
+            self.assertEqual(prior['value'],4)
+            self.assertEqual(board['latest_rows'][3]['value'],1234)

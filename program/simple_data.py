@@ -9,7 +9,7 @@ from collections import OrderedDict
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from statistics import mean, pstdev
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from threading import BoundedSemaphore, Lock, Thread
 from time import time
 from unicodedata import normalize as normalize_unicode
@@ -23,6 +23,11 @@ DAILY_LOCK = Lock()
 DAILY_REPORTS = {'date': None, 'rows': {}, 'pending': False}
 RESEARCH_LOCK = Lock()
 RESEARCH_CACHE = OrderedDict()
+RESEARCH_OBSERVATIONS = OrderedDict()
+REQUESTS_LOCK = Lock()
+REQUESTS = {}
+OBSERVATION_DAYS = 7
+CACHE_SECONDS = 300
 BEIJING = timezone(timedelta(hours=8))
 
 def number(value):
@@ -280,7 +285,7 @@ def symbol(code):
     return code+'.'+market
 
 @lru_cache(maxsize=64)
-def query(sec,bucket,history=False):
+def _execute_query(sec,bucket,history=False):
     if not SLOTS.acquire(blocking=False):raise RuntimeError('正在读取另一家公司，请稍后再试。')
     try:
         mode=history if isinstance(history,str) else 'history' if history else ''
@@ -295,12 +300,70 @@ def query(sec,bucket,history=False):
     finally:
         SLOTS.release()
 
+
+def query(sec,bucket,history=False):
+    key=(sec,bucket,history)
+    with REQUESTS_LOCK:
+        future=REQUESTS.get(key)
+        leader=future is None
+        if leader:
+            future=REQUESTS[key]=Future()
+    if not leader:
+        return future.result(timeout=26)
+    try:
+        data=_execute_query(sec,bucket,history)
+        future.set_result(data)
+        return data
+    except BaseException as error:
+        future.set_exception(error)
+        raise
+    finally:
+        with REQUESTS_LOCK:
+            REQUESTS.pop(key,None)
+
+
 def cached_research(code, history=False):
     with RESEARCH_LOCK:
         # 完整详情可满足快查，反过来不会冒充历史曲线。
         keys = [(code, history)] if history else [(code, False),(code, True)]
         results = [RESEARCH_CACHE[key] for key in keys if key in RESEARCH_CACHE]
         return max(results,key=lambda d:d['checked_at']) if results else None
+
+
+def record_research(code, mode, data):
+    key=(code,mode)
+    research=data.get('research') or {}
+    ratio=research.get('current') or {}
+    magic=research.get('magic') or {}
+    day=iso_day(ratio.get('quote_day') or magic.get('quote_day'))
+    with RESEARCH_LOCK:
+        previous=RESEARCH_CACHE.get(key)
+        if previous and previous['checked_at']>data['checked_at']:
+            return {**previous,'cached':True}
+        RESEARCH_CACHE[key]=data
+        RESEARCH_CACHE.move_to_end(key)
+        if len(RESEARCH_CACHE)>96:
+            RESEARCH_CACHE.popitem(last=False)
+        if day:
+            stamp=(code,day,magic.get('period'))
+            observation=RESEARCH_OBSERVATIONS.get(stamp)
+            if not observation or observation['checked_at'] <= data['checked_at']:
+                RESEARCH_OBSERVATIONS[stamp]=data
+                RESEARCH_OBSERVATIONS.move_to_end(stamp)
+                if len(RESEARCH_OBSERVATIONS)>480:
+                    RESEARCH_OBSERVATIONS.popitem(last=False)
+    return data
+
+
+def board_observations(codes, day):
+    day=iso_day(day)
+    by_code={code:[] for code in codes}
+    with RESEARCH_LOCK:
+        entries=[(code,value) for (code,stamp,_),value in RESEARCH_OBSERVATIONS.items()
+                 if code in by_code and 0<=(day-stamp).days<=OBSERVATION_DAYS]
+    for code,data in sorted(entries,key=lambda item:item[1]['checked_at'],reverse=True):
+        by_code[code].append(data['research'])
+    return by_code
 
 
 def attach_research(row,data):
@@ -312,15 +375,20 @@ def attach_research(row,data):
             row[key]=metric.get('value')
 
 
-def online(code, history=False, cache_only=False):
+def online(code, history=False, cache_only=False, fresh=False):
     if snapshot_metadata().get('demo'):raise RuntimeError('虚构演示公司没有可联网查询的财报。')
     if os.getenv('CAITOU_AKSHARE')!='1':raise RuntimeError('本站未开启联网财报。')
     sec=symbol(code)
     saved=cached_research(code,history)
     if cache_only:
-        return ({**saved,'cached':True,'stale':True} if saved else {'cached':False})
+        if not saved:return {'cached':False}
+        checked=datetime.fromisoformat(saved['checked_at'])
+        age=(datetime.now(BEIJING)-checked).total_seconds()
+        return {**saved,'cached':True,'stale':age>CACHE_SECONDS}
     try:
-        data=query(sec,int(time()//300),history)
+        now=time()
+        bucket=('fresh',int(now//4)) if fresh else int(now//CACHE_SECONDS)
+        data=query(sec,bucket,history)
         if not data.get('rows') and history!='history-only':
             raise RuntimeError('上游未返回该公司的可用财报。')
         if history=='history-only' and saved:
@@ -334,13 +402,7 @@ def online(code, history=False, cache_only=False):
         raise
     data={**data,'source':'AKShare · 东方财富','fetched':data['checked_at'][:10],
           'stale':False,'cached':False}
-    with RESEARCH_LOCK:
-        key=(code,history)
-        RESEARCH_CACHE[key]=data
-        RESEARCH_CACHE.move_to_end(key)
-        if len(RESEARCH_CACHE)>96:
-            RESEARCH_CACHE.popitem(last=False)
-    return data
+    return record_research(code,history,data)
 
 
 def load_daily_reports(day, codes):
@@ -383,8 +445,13 @@ def public_list(params):
         pending = DAILY_REPORTS['pending']
         reports = dict(DAILY_REPORTS['rows'])
     for row in result['rows']:
-        if row['code'] in reports:
-            data = reports[row['code']] or {}
+        code=row['code']
+        daily=reports.get(code) or {}
+        saved=cached_research(code)
+        if saved and (not daily or saved['checked_at']>=daily.get('checked_at','')):
+            reports[code]=saved
+        if code in reports:
+            data = reports[code] or {}
             rows = data.get('rows') or []
             row['daily_report'] = rows[0] if rows else None
             attach_research(row,data)
@@ -393,7 +460,7 @@ def public_list(params):
     if filters:
         rows, excluded, summary=filter_result(result['rows'],{key:number(value[0]) for key,value in filters.items()},result['scope'])
         result.update(rows=rows,total=len(rows),excluded_rows=excluded,filter_summary=summary)
-    boards=rank_daily(result['rows'])
+    boards=rank_daily(result['rows'],board_observations(codes,day))
     result['boards']=boards
     return result
 

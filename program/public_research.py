@@ -6,7 +6,7 @@ from statistics import mean, pstdev
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-from capital_ranking import guard_roc, rank
+from capital_ranking import guard_roc, number as finite_number, rank
 from engine import trailing_value
 from lookup import read_public
 from report_selection import ReportConflict
@@ -21,8 +21,8 @@ BALANCE_FIELDS = {
 }
 CURRENT_DEBT = ('SHORT_LOAN', 'SHORT_BOND_PAYABLE', 'NONCURRENT_LIAB_1YEAR')
 OTHER_DEBT = ('LONG_LOAN', 'BOND_PAYABLE', 'LEASE_LIAB')
-NONCOMPARABLE = ('银行', '保险', '证券', '金融', '信托', '期货', '公用', '电力', '燃气', '供水', '水务')
 FINANCE = ('银行', '保险', '证券', '金融', '信托', '期货')
+UTILITIES = ('公用', '电力', '燃气', '供水', '水务')
 MIN_ROE_PERCENT = 0.1
 MAGIC_BASIS = ('公开版近似口径：EBIT＝利润总额＋财务费用中的利息支出；'
                'EV＝总市值＋已披露的指定融资负债＋少数股东权益＋已披露优先股－货币资金；'
@@ -164,7 +164,8 @@ def public_magic(quote, balances, income, period):
     industry = quote.get('industry')
     if not industry:
         return {**result,'reason':'行业未核验，无法判断是否适用','state':'missing_inputs'}
-    if any(word in industry for word in NONCOMPARABLE):
+    utility_label = industry.replace('电力设备', '')
+    if any(word in industry for word in FINANCE) or any(word in utility_label for word in UTILITIES):
         return {**result,'reason':'金融和公用事业等行业不适用','state':'not_applicable'}
     if not quote.get('cap') or not period or not quote.get('day'):
         return {**result,'reason':'缺少有效市值或报告期','state':'missing_inputs'}
@@ -268,39 +269,68 @@ def research_overview(indicators, balances, cashflow, ratio, day, newest_annual=
     }
 
 
-def rank_daily(rows):
-    def compare(predicate, stamp):
-        cohort = [(row,stamp(row)) for row in rows if predicate(row)]
-        group = max((value for _,value in cohort),default='')
-        return group, [row for row,value in cohort if value==group]
+def rank_daily(rows, observations=None):
+    observations = observations or {}
 
-    ratio_day, ratio_rows = compare(lambda r:r.get('research',{}).get('current',{}).get('ratio') is not None,
-                                   lambda r:r['research']['current']['quote_day'])
-    annual, dupont_rows = compare(lambda r: bool(r.get('research',{}).get('dupont')) and
-                                  r['research']['dupont'][0].get('implied_roe') is not None,
-                                  lambda r:r['research']['dupont'][0]['period'])
-    magic_stamp, magic_rows = compare(lambda r:r.get('research',{}).get('magic',{}).get('return_on_capital') is not None,
-                                      lambda r:(r['research']['magic']['quote_day'],r['research']['magic']['period']))
-    for row in magic_rows:
-        values=row['research']['magic']
-        row.update(magic_ey=values['earnings_yield'],magic_roc=values['return_on_capital'])
-    rank(magic_rows)
+    def ratio(research):
+        current=research.get('current') or {}
+        return current.get('quote_day'),current.get('ratio'),current
+
+    def dupont(research):
+        row=(research.get('dupont') or [{}])[0]
+        return row.get('period'),row.get('implied_roe'),row
+
+    def magic(research):
+        row=research.get('magic') or {}
+        day,period=row.get('quote_day'),row.get('period')
+        return (day,period) if day and period else None,row.get('return_on_capital'),row
+
     boards = {}
-    for mode, group, pool, key, descending in (
-        ('ratio',ratio_day,ratio_rows,lambda r:r['research']['current']['ratio'],False),
-        ('dupont',annual,dupont_rows,lambda r:r['research']['dupont'][0]['implied_roe'],True),
-        ('magic',magic_stamp,magic_rows,lambda r:r['magic_rank'],False),
-    ):
-        ordered = sorted(pool,key=lambda row:((-1 if descending else 1)*key(row),row['code']))
+    for mode, read, descending in (('ratio',ratio,False),('dupont',dupont,True),('magic',magic,False)):
+        groups, latest = {}, []
+        for row in rows:
+            code=row['code']
+            research=row.get('research') or {}
+            newest=read(research)
+            seen=set()
+            # 按数据日期选逐股最新，同组则以最近一次查询为准。
+            for entry in (research,*observations.get(code,())):
+                stamp,value,basis=read(entry)
+                if not stamp or stamp in seen:
+                    continue
+                seen.add(stamp)
+                if not newest[0] or stamp>newest[0]:
+                    newest=(stamp,value,basis)
+                if finite_number(value) and (mode!='magic' or finite_number(basis.get('earnings_yield'))):
+                    groups.setdefault(stamp,[]).append(dict(code=code,value=value,observation=basis))
+            stamp,value,basis=newest
+            latest.append(dict(code=code,value=value if finite_number(value) else None,group=stamp,
+                               observation=basis))
+        eligible=len({row['code'] for group_rows in groups.values() for row in group_rows})
+        required=eligible//2+1 if eligible else 0
+        qualified=[stamp for stamp,pool in groups.items() if len(pool)>=required]
+        group=max(qualified) if qualified else max(groups,key=lambda stamp:(len(groups[stamp]),stamp),default='')
+        pool=groups.get(group,[])
+        if mode=='magic':
+            for row in pool:
+                basis=row['observation']
+                row.update(magic_ey=basis['earnings_yield'],magic_roc=basis['return_on_capital'])
+            rank(pool)
+            for row in pool:
+                row['value']=row['magic_rank']
+        ordered = sorted(pool,key=lambda row:((-1 if descending else 1)*row['value'],row['code']))
         values = []
         previous = None
         for index,row in enumerate(ordered,1):
-            value = key(row)
+            value = row['value']
             if value != previous:
                 position = index
-            values.append(dict(code=row['code'],place=position,value=value))
+            values.append(dict(code=row['code'],place=position,value=value,observation=row['observation']))
             previous = value
-        boards[mode] = dict(group=group,rows=values)
+        latest_group=max(groups,default='')
+        boards[mode]=dict(group=group,rows=values,latest_rows=sorted(latest,key=lambda row:row['code']),
+                          coverage=dict(eligible=eligible,required=required,qualified=bool(qualified),
+                                        latest_group=latest_group,fallback=bool(group and group!=latest_group)))
     return boards
 
 
