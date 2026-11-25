@@ -2,7 +2,7 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from statistics import mean
+from statistics import mean, pstdev
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -22,6 +22,8 @@ BALANCE_FIELDS = {
 CURRENT_DEBT = ('SHORT_LOAN', 'SHORT_BOND_PAYABLE', 'NONCURRENT_LIAB_1YEAR')
 OTHER_DEBT = ('LONG_LOAN', 'BOND_PAYABLE', 'LEASE_LIAB')
 NONCOMPARABLE = ('银行', '保险', '证券', '金融', '信托', '期货', '公用', '电力', '燃气', '供水', '水务')
+FINANCE = ('银行', '保险', '证券', '金融', '信托', '期货')
+MIN_ROE_PERCENT = 0.1
 MAGIC_BASIS = ('公开版近似口径：EBIT＝利润总额＋财务费用中的利息支出；'
                'EV＝总市值＋已披露的指定融资负债＋少数股东权益＋已披露优先股－货币资金；'
                '经营资本＝流动资产－货币资金－流动负债＋已披露的指定流动融资负债＋固定资产。'
@@ -64,33 +66,58 @@ def known(rows, day, *, strict=False):
 
 
 def five_year_roe(reports, day):
+    rows = annual_roe_inputs(reports, day)
+    return mean(row['roe'] for row in rows) if rows and all(row['roe'] is not None for row in rows) else None
+
+
+def annual_roe_inputs(reports, day, newest_annual=None):
     latest_year = int(day[:4])
     periods = sorted((key for key in reports if key.endswith('-12-31')), reverse=True)[:5]
-    # 距最近年报过远时，不能拿更早的五年补出看似有效的估值。
-    if len(periods) != 5 or int(periods[0][:4]) < latest_year-2 or int(periods[0][:4])-int(periods[-1][:4]) != 4:
-        return None
-    values = [reports[key].get('roe') for key in periods]
-    return mean(values) if all(value is not None for value in values) else None
+    if (len(periods) != 5 or int(periods[0][:4]) < latest_year-2
+            or int(periods[0][:4])-int(periods[-1][:4]) != 4
+            or newest_annual and periods[0] != newest_annual):
+        return []
+    return [dict(period=period, **{key:reports[period].get(key) for key in ('roe','ann','available_at','source')})
+            for period in reversed(periods)]
 
 
-def current_ratio(indicators, quote, today):
+def last_announced(rows, day, annual=False):
+    return max((row['period'] for row in rows
+                if (row.get('ann') or row['available_at']) < day
+                and (not annual or row['period'].endswith('-12-31'))), default=None)
+
+
+def current_ratio(indicators, quote, today, balances=None):
     result = dict(ratio=None, pe=None, roe=None, quote_time=quote.get('time'), quote_day=quote.get('day'),
                   quote_source=quote.get('source'), report_date=None)
     day, cap = quote.get('day'), quote.get('cap')
-    if not day or not cap or not 0 <= (today-datetime.fromisoformat(day).date()).days <= 7:
-        return {**result, 'reason': '缺少有效市值时点，或行情超过七个自然日'}
+    if not day or not cap or cap <= 0 or not 0 <= (today-datetime.fromisoformat(day).date()).days <= 7:
+        return {**result, 'reason': '缺少有效市值时点，或行情超过七个自然日', 'state':'upstream_unavailable'}
     reports = known(indicators, day, strict=True)
     period = max(reports, default='')
+    visible = last_announced(indicators, day)
     profit = trailing_value(reports, period, 'profit') if period else None
-    roe = five_year_roe(reports, day)
-    result.update(roe=roe, report_date=period or None)
-    if (not period or (today-datetime.fromisoformat(period).date()).days > 400
-            or profit is None or profit <= max(1, cap * 1e-8)):
-        return {**result, 'reason': '缺少时效有效的正TTM归母利润'}
+    inputs = annual_roe_inputs(reports, day, last_announced(indicators, day, annual=True))
+    roe = mean(row['roe'] for row in inputs) if inputs and all(row['roe'] is not None for row in inputs) else None
+    result.update(roe=roe, report_date=period or None, latest_visible_report_date=visible,
+                  roe_years=inputs, market_cap=cap, ttm_profit=profit)
+    if visible and visible != period:
+        return {**result,'reason':'最新已披露财报的当时版本未收录','state':'history_unavailable'}
+    if not period or (today-datetime.fromisoformat(period).date()).days > 400 or profit is None:
+        return {**result,'reason':'缺少时效有效的TTM归母利润或拼接字段','state':'missing_inputs'}
+    equity = (balances or {}).get(period, {}).get('parent_equity')
+    annual_equities = [(balances or {}).get(row['period'],{}).get('parent_equity') for row in inputs]
+    if profit <= max(1, cap * 1e-8) or equity is not None and equity <= 0:
+        reason = '归母净资产非正，市赚率不适用' if equity is not None and equity <= 0 else 'TTM归母利润非正或接近零，市赚率不适用'
+        return {**result,'reason':reason,'state':'not_applicable'}
     result['pe'] = cap / profit
-    if roe is None or roe <= 0:
-        return {**result, 'reason': '缺少连续五年加权ROE，或均值非正'}
-    return {**result, 'ratio': result['pe']/roe, 'reason': ''}
+    if roe is None:
+        return {**result,'reason':'缺少连续五个年度可用的加权ROE','state':'missing_inputs'}
+    if any(value is not None and value <= 0 for value in annual_equities):
+        return {**result,'reason':'计算所涉年度存在归母净资产非正，市赚率不适用','state':'not_applicable'}
+    if roe < MIN_ROE_PERCENT:
+        return {**result,'reason':'五年加权ROE算术均值非正或低于0.1%，市赚率不适用','state':'not_applicable'}
+    return {**result,'ratio':result['pe']/roe,'reason':'','state':'ok'}
 
 
 def historical_ratio(indicators, values, today):
@@ -110,52 +137,69 @@ def historical_ratio(indicators, values, today):
             latest_by_month[day[:7]] = day
     points = []
     for day in list(latest_by_month.values())[-21:]:
-        reports = known(indicators, day, strict=True)
-        roe = five_year_roe(reports, day)
-        if roe is None or roe <= 0:
-            continue
+        try:
+            reports = known(indicators, day, strict=True)
+        except ReportConflict:
+            reports = {}
         pe = quotes[day]
-        point = dict(quote_date=day, report_date=max(reports), pe=pe, roe=roe, ratio=pe/roe)
-        if points:
+        inputs = annual_roe_inputs(reports, day, last_announced(indicators, day, annual=True))
+        roe = mean(row['roe'] for row in inputs) if inputs and all(row['roe'] is not None for row in inputs) else None
+        visible = last_announced(indicators, day)
+        point = dict(quote_date=day,report_date=max(reports,default=None),latest_visible_report_date=visible,
+                     pe_report_date=None,pe=pe,roe=roe,roe_years=inputs,
+                     pe_source='百度股市通历史TTM PE',ratio=pe/roe if roe is not None and roe >= MIN_ROE_PERCENT else None)
+        if point['ratio'] is None:
+            point['reason']='历史未收录完整可用的五年ROE' if roe is None else '五年加权ROE算术均值非正或低于0.1%'
+        if points and points[-1]['ratio'] is not None and point['ratio'] is not None:
             previous = points[-1]
             point.update(pe_change=(pe-previous['pe'])/previous['roe'],
                          roe_change=pe/roe-pe/previous['roe'])
         points.append(point)
     return {'points':points,'source':'AKShare · 百度股市通历史TTM PE',
-            'note':'每个季度末月份取来源最后一个有记录的工作日。ROE只用行情日前可确认可用的版本；来源未提供历史PE的修订档案。'}
+            'note':'每个季度末月份取来源最后一个有记录的工作日。ROE使用行情日前可核对的年度财报版本。已披露财报期只用于说明当时能看到什么，百度股市通未提供历史PE对应的具体利润财报期。'}
 
 
 def public_magic(quote, balances, income, period):
     result = dict(period=period, quote_day=quote.get('day'), basis=MAGIC_BASIS)
     industry = quote.get('industry')
-    if not industry or any(word in industry for word in NONCOMPARABLE):
-        return {**result,'reason':'该行业不适用，或行业未核验'}
+    if not industry:
+        return {**result,'reason':'行业未核验，无法判断是否适用','state':'missing_inputs'}
+    if any(word in industry for word in NONCOMPARABLE):
+        return {**result,'reason':'金融和公用事业等行业不适用','state':'not_applicable'}
     if not quote.get('cap') or not period or not quote.get('day'):
-        return {**result,'reason':'缺少有效市值或报告期'}
+        return {**result,'reason':'缺少有效市值或报告期','state':'missing_inputs'}
     row = balances.get(period,{})
     required = ('assets','cash','fixed','current_assets','current_liabilities')
     if any(row.get(key) is None or row[key] < 0 for key in required):
-        return {**result,'reason':'缺少可核验的总资产、货币资金、固定资产或流动项目'}
+        return {**result,'reason':'缺少可核验的总资产、货币资金、固定资产或流动项目','state':'missing_inputs'}
     minority = row.get('minority')
     if minority is None and row.get('equity') is not None and row.get('parent_equity') is not None:
         minority = row['equity']-row['parent_equity']
     disclosed_debt = {key:row[key] for key in CURRENT_DEBT+OTHER_DEBT if row.get(key) is not None}
     if minority is None or not disclosed_debt or min(disclosed_debt.values()) < 0:
-        return {**result,'reason':'缺少可核验的少数股东权益或融资负债'}
+        return {**result,'reason':'缺少可核验的少数股东权益或融资负债','state':'missing_inputs'}
     ebit = trailing_value(income, period, 'ebit')
-    if ebit is None or ebit <= 0:
-        return {**result,'reason':'缺少同口径正TTM EBIT'}
+    if ebit is None:
+        return {**result,'reason':'缺少可拼接的同口径TTM EBIT','state':'missing_inputs'}
+    if ebit <= 0:
+        return {**result,'reason':'TTM EBIT非正','state':'not_applicable'}
     ev = quote['cap'] + sum(disclosed_debt.values()) + minority + (row.get('preferred') or 0) - row['cash']
     capital = row['current_assets']-row['cash']-row['current_liabilities']+sum(
         disclosed_debt[key] for key in CURRENT_DEBT if key in disclosed_debt)+row['fixed']
     if ev <= 0:
-        return {**result,'reason':'近似企业价值非正'}
-    return guard_roc({**result,'ebit':ebit,'ev':ev,'capital':capital,'earnings_yield':100*ebit/ev,
+        return {**result,'reason':'近似企业价值非正','state':'not_applicable'}
+    result=guard_roc({**result,'ebit':ebit,'ev':ev,'capital':capital,'earnings_yield':100*ebit/ev,
                       'disclosed_debt':disclosed_debt}, row['assets'])
+    return {**result,'state':'ok' if result.get('return_on_capital') is not None else
+            ('missing_inputs' if row['assets']<=0 else 'not_applicable')}
 
 
-def dupont_reports(balances, income, disclosed):
+def dupont_reports(balances, income, disclosed, industry=None):
     from simple_data import dupont
+    if industry and any(word in industry for word in FINANCE):
+        return [dict(period=period,reported_roe=row.get('roe'),source=row.get('source'),
+                     implied_roe=None,reason='金融行业的资产、营收不可与非金融行业用此杜邦模型比较')
+                for period,row in sorted(disclosed.items(),reverse=True) if period.endswith('-12-31')][:5]
     reports = []
     for period, balance in balances.items():
         item = income.get(period,{})
@@ -163,6 +207,65 @@ def dupont_reports(balances, income, disclosed):
         reports.append({**balance,'revenue':revenue,'profit':item.get('profit'),'roe':disclosed.get(period,{}).get('roe'),
                         'net_margin':100*net/revenue if net is not None and revenue and revenue>0 else None})
     return dupont(reports)
+
+
+def annual_series(indicators, income, cashflow):
+    years = sorted(key for key in indicators if key.endswith('-12-31'))[-5:]
+    rows=[]
+    for period in years:
+        flow=cashflow.get(period,{})
+        rows.append({**with_revenue(indicators[period],income.get(period,{})),
+                     'ocf':flow.get('ocf'),'ocf_ann':flow.get('ann'),
+                     'ocf_source':'东方财富合并现金流量表' if flow.get('ocf') is not None else None})
+    return rows
+
+
+def with_revenue(indicator, income):
+    row=dict(indicator,revenue_label='营业总收入')
+    versions=[{'label':label,'value':value,'source':source} for label,value,source in (
+        ('营业总收入',indicator.get('revenue'),'东方财富财务指标'),
+        ('营业总收入',income.get('revenue'),'东方财富合并利润表'),
+        ('营业收入',income.get('revenue_operating'),'东方财富合并利润表'),
+    ) if value is not None]
+    row['revenue_sources']=versions
+    first, second = indicator.get('revenue'), income.get('revenue')
+    if first is not None and second is not None and abs(first-second)>max(1,abs(first)*1e-8):
+        row['revenue_reason']='财务指标与合并利润表的营业总收入不同，保留各自原值'
+    return row
+
+
+def research_overview(indicators, balances, cashflow, ratio, day, newest_annual=None):
+    def item(value, period, source, *, reason='', state=None):
+        return dict(value=value,period=period,source=source,reason=reason,
+                    state=state or ('ok' if value is not None else 'missing_inputs'))
+
+    inputs = annual_roe_inputs(indicators,day,newest_annual)
+    years = [row['period'] for row in inputs]
+    span = f'{years[0][:4]}–{years[-1][:4]}' if years else None
+    complete_roe = bool(inputs) and all(row['roe'] is not None for row in inputs)
+    profits = [indicators[year].get('profit') for year in years]
+    deductions = [indicators[year].get('deduct') for year in years]
+    flows = [cashflow.get(year,{}).get('ocf') for year in years]
+    cash_valid = bool(years) and all(value is not None for value in profits+flows)
+    profit_total = sum(profits) if cash_valid else None
+    latest = max(indicators,default=None)
+    balance = balances.get(latest,{})
+    assets, liabilities = balance.get('assets'),balance.get('liabilities')
+    debt = liabilities/assets*100 if assets and assets>0 and liabilities is not None and liabilities>=0 else None
+    return {
+      'roe':item(mean(row['roe'] for row in inputs) if complete_roe else None,span,SOURCE,
+                 reason='' if complete_roe else '缺少连续五年披露的年度加权ROE原值'),
+      'std':item(pstdev(row['roe'] for row in inputs) if complete_roe else None,span,SOURCE,
+                 reason='' if complete_roe else '缺少连续五年披露的年度加权ROE原值'),
+      'ratio':item(ratio.get('ratio'),ratio.get('quote_day'),ratio.get('quote_source'),
+                   reason=ratio.get('reason',''),state=ratio.get('state')),
+      'debt':item(debt,latest,'东方财富合并资产负债表',reason='' if debt is not None else '最新报告期缺少有效总资产或总负债'),
+      'cash':item(sum(flows)/profit_total if cash_valid and profit_total>0 else None,span,'东方财富合并现金流量表与财务指标',
+                  reason=('缺少同年度经营现金流或归母净利润' if not cash_valid else '五年归母净利润合计非正'
+                          if profit_total<=0 else ''),state='not_applicable' if cash_valid and profit_total<=0 else None),
+      'positive':item(sum(value>0 for value in deductions) if years and None not in deductions else None,span,SOURCE,
+                      reason='' if years and None not in deductions else '缺少完整五年扣非归母利润'),
+    }
 
 
 def rank_daily(rows):
@@ -269,11 +372,7 @@ def statements(sec, table, dates):
     return rows
 
 
-def fetch_analysis(sec, history=False):
-    import akshare as ak
-    from daily_companies import beijing_day
-    today = beijing_day()
-    day = today.isoformat()
+def fetch_indicators(sec):
     fields='SECUCODE,CURRENCY,REPORT_DATE,NOTICE_DATE,UPDATE_DATE,PARENTNETPROFIT,KCFJCXSYJLR,ROEJQ,TOTALOPERATEREVE'
     try:
         response=json.loads(read_public('https://datacenter-web.eastmoney.com/api/data/v1/get',{
@@ -283,14 +382,45 @@ def fetch_analysis(sec, history=False):
     except (OSError,ValueError):
         raw=[]
     if not raw:
+        import akshare as ak
         raw=ak.stock_financial_analysis_indicator_em(symbol=sec,indicator='按报告期').to_dict('records')
-    indicators = normalize(raw,sec,{'profit':'PARENTNETPROFIT','deduct':'KCFJCXSYJLR',
-                                    'roe':'ROEJQ','revenue':'TOTALOPERATEREVE'})
+    return normalize(raw,sec,{'profit':'PARENTNETPROFIT','deduct':'KCFJCXSYJLR',
+                              'roe':'ROEJQ','revenue':'TOTALOPERATEREVE'})
+
+
+def fetch_history_values(sec):
+    import akshare as ak
+    return ak.stock_zh_valuation_baidu(symbol=sec[:6],indicator='市盈率(TTM)',period='近五年').to_dict('records')
+
+
+def unavailable_history():
+    return {'points':[],'reason':'上游未返回历史估值，可以重试此模块','state':'upstream_unavailable'}
+
+
+def fetch_history(sec):
+    from daily_companies import beijing_day
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        indicators=pool.submit(fetch_indicators,sec)
+        prices=pool.submit(fetch_history_values,sec)
+        try:
+            result=historical_ratio(indicators.result(),prices.result(),beijing_day())
+        except (OSError,ValueError,TypeError,KeyError,IndexError):
+            result=unavailable_history()
+    if not result['points'] and 'reason' not in result:
+        result.update(reason='历史行情源未收录可用于比较的正TTM PE观测值',state='history_unavailable')
+    return {'rows':[],'research':{'history':result}}
+
+
+def fetch_analysis(sec, history=False, overview=False):
+    from daily_companies import beijing_day
+    today = beijing_day()
+    day = today.isoformat()
+    indicators=fetch_indicators(sec)
     current = known(indicators,day,strict=True)
     periods = sorted(current,reverse=True)
     if not periods:
         return {'rows':[],'research':{}}
-    annual = [period for period in periods if period.endswith('-12-31')][:6 if history else 2]
+    annual = [period for period in periods if period.endswith('-12-31')][:6 if history or overview else 2]
     latest = periods[0]
     year = int(latest[:4])
     ttm = [latest] if latest.endswith('-12-31') else [latest,f'{year-1}-12-31',str(year-1)+latest[4:]]
@@ -302,32 +432,41 @@ def fetch_analysis(sec, history=False):
             # 免费上游独立降级，例如报表缺失不影响历史估值读取。
             return default
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=5) as pool:
         quote_job = pool.submit(safe,lambda:market_quote(sec,today),{})
         balance_job = pool.submit(safe,lambda:statements(sec,'zcfzb',[latest,*annual]),[])
-        income_job = pool.submit(safe,lambda:statements(sec,'lrb',[*ttm,*(annual[:5] if history else annual[:1])]),[])
-        historical_job = pool.submit(safe,lambda:ak.stock_zh_valuation_baidu(
-            symbol=sec[:6],indicator='市盈率(TTM)',period='近五年').to_dict('records'),[]) if history else None
+        income_job = pool.submit(safe,lambda:statements(sec,'lrb',[*ttm,*(annual[:5] if history or overview else annual[:1])]),[])
+        historical_job = pool.submit(safe,lambda:fetch_history_values(sec),None) if history else None
+        cash_job = pool.submit(safe,lambda:statements(sec,'xjllb',annual[:5]),[]) if history or overview else None
 
     quote = quote_job.result()
     balance = normalize(balance_job.result(),sec,{**BALANCE_FIELDS,
         **{field:field for field in CURRENT_DEBT+OTHER_DEBT},'preferred':'PREFERRED_SHARES'})
     income = normalize(income_job.result(),sec,{'net':'NETPROFIT','revenue':'TOTAL_OPERATE_INCOME',
-        'tax_before':'TOTAL_PROFIT','interest':'FE_INTEREST_EXPENSE','profit':'PARENT_NETPROFIT'})
+        'revenue_operating':'OPERATE_INCOME','tax_before':'TOTAL_PROFIT',
+        'interest':'FE_INTEREST_EXPENSE','profit':'PARENT_NETPROFIT'})
+    cash = normalize(cash_job.result(),sec,{'ocf':'NETCASH_OPERATE'}) if cash_job else []
     for item in income:
         if item['tax_before'] is not None and item['interest'] is not None and item['interest']>=0:
             item['ebit'] = item['tax_before']+item['interest']
     balances_now = safe(lambda:known(balance,day,strict=True),{})
     income_now = safe(lambda:known(income,day,strict=True),{})
-    ratio = current_ratio(indicators,quote,today)
     magic_day = quote.get('day') or day
+    balances_at_quote=safe(lambda:known(balance,magic_day,strict=True),{})
+    ratio = current_ratio(indicators,quote,today,balances_at_quote)
     magic_period = ratio.get('report_date')
     if not magic_period or (today-datetime.fromisoformat(magic_period).date()).days>400:
         magic_period = None
-    return {'rows':[current[period] for period in periods[:12]],
-            'research':{'current':ratio,
-                        'dupont':dupont_reports(balances_now,income_now,current),
-                        'magic':public_magic(quote,safe(lambda:known(balance,magic_day,strict=True),{}),
-                                            safe(lambda:known(income,magic_day,strict=True),{}),magic_period),
-                        'history':safe(lambda:historical_ratio(indicators,historical_job.result(),today),{'points':[]})
-                                  if historical_job else None}}
+    research={'current':ratio,'industry':quote.get('industry'),
+              'dupont':dupont_reports(balances_now,income_now,current,quote.get('industry')),
+              'magic':public_magic(quote,balances_at_quote,safe(lambda:known(income,magic_day,strict=True),{}),magic_period),
+              'history':None}
+    if historical_job:
+        values=historical_job.result()
+        research['history']=historical_ratio(indicators,values,today) if values is not None else unavailable_history()
+    if history or overview:
+        cash_now=safe(lambda:known(cash,day,strict=True),{})
+        research['overview']=research_overview(current,balances_now,cash_now,ratio,day,last_announced(indicators,day,annual=True))
+        research['annual']=annual_series(current,income_now,cash_now)
+    return {'rows':[with_revenue(current[period],income_now.get(period,{})) for period in periods[:12]],
+            'research':research}

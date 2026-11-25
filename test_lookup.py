@@ -53,6 +53,36 @@ class PublicLookupTests(unittest.TestCase):
             self.assertEqual(list_rows({'debt':['0']})['total'],0)
             with self.assertRaises(ValueError):list_rows({'positive':['4.5']})
 
+    def test_filter_counts_distinguish_failure_from_missing_inputs(self):
+        from simple_data import list_rows
+        rows=[{'code':'000001','name':'A','roe':20},{'code':'000002','name':'B','roe':8},{'code':'000003','name':'C'}]
+        with patch('simple_data.starter_snapshot',return_value=rows):
+            result=list_rows({'roe':['10']})
+        self.assertEqual(result['filter_summary'],{'scope':'当前已收录样本','before':3,'matched':1,'excluded':1,'missing':1})
+        self.assertEqual([row['filter_state'] for row in result['excluded_rows']],['excluded','missing'])
+
+    def test_search_normalizes_full_width_codes_and_checks_exchange(self):
+        from simple_data import search_query
+        self.assertEqual(search_query(' ＳＺ０００３３３ '),'000333')
+        self.assertEqual(search_query(' 000333.SZ '),'000333')
+        self.assertEqual(search_query('  美的 集团 '),'美的集团')
+        with self.assertRaisesRegex(ValueError,'交易所'):
+            search_query('SH000333')
+
+    def test_upstream_error_serves_previous_result_with_original_check_time(self):
+        from simple_data import online, RESEARCH_CACHE
+        saved={'checked_at':'2026-11-25T08:00:00+08:00','rows':[{'period':'2025-12-31'}]}
+        with patch('simple_data.snapshot_metadata',return_value={}), patch.dict('os.environ',{'CAITOU_AKSHARE':'1'}), patch.dict(RESEARCH_CACHE,{'unused':{}},clear=True):
+            with patch('simple_data.query',return_value=saved):
+                self.assertFalse(online('000333')['stale'])
+            with patch('simple_data.query',side_effect=RuntimeError('上游超时')) as request:
+                self.assertTrue(online('000333',cache_only=True)['cached'])
+                request.assert_not_called()
+                recovered=online('000333')
+                self.assertTrue(recovered['stale'])
+                self.assertEqual(recovered['checked_at'],saved['checked_at'])
+                self.assertIn('上游超时',recovered['refresh_error'])
+
     def test_ratio_uses_only_necessary_inputs_and_point_in_time(self):
         from simple_data import descriptive_metrics
         rows=[{'period':f'{year}-12-31','ann':f'{year+1}-04-01','roe':20,'profit':100}

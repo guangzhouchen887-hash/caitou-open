@@ -5,19 +5,25 @@ import re
 import subprocess
 import sys
 import json
-from datetime import date
+from collections import OrderedDict
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from statistics import mean, pstdev
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import BoundedSemaphore, Lock, Thread
+from time import time
+from unicodedata import normalize as normalize_unicode
 from daily_companies import CATALOG, LIMIT, beijing_day, rotate
 from lookup import CODE, public_company_suggestions, starter_snapshot, snapshot_metadata
 
 FIELDS = ('period','ann','roe','profit','deduct','revenue')
-SLOTS = BoundedSemaphore(3)
+SLOTS = BoundedSemaphore(4)
 FILTERS = {'roe': 'min', 'ratio': 'max', 'std': 'max', 'debt': 'max', 'cash': 'min', 'positive': 'min'}
 DAILY_LOCK = Lock()
 DAILY_REPORTS = {'date': None, 'rows': {}, 'pending': False}
+RESEARCH_LOCK = Lock()
+RESEARCH_CACHE = OrderedDict()
+BEIJING = timezone(timedelta(hours=8))
 
 def number(value):
     if isinstance(value,bool):return None
@@ -32,6 +38,26 @@ def iso_day(value):
         return None
     try:return date.fromisoformat(value)
     except ValueError:return None
+
+
+def search_key(value):
+    return ''.join(normalize_unicode('NFKC',value).casefold().split())
+
+
+def search_query(value):
+    normalized=search_key(value)
+    if len(normalized)>80:
+        raise ValueError('搜索内容最多 80 字')
+    match=CODE.fullmatch(normalized)
+    if not match:
+        return normalized
+    code=match[1]
+    qualifiers=normalized.split(code)
+    if any(qualifiers):
+        exchange=symbol(code).split('.')[1].casefold()
+        if any(part.strip('.') not in ('',exchange) for part in qualifiers):
+            raise ValueError('股票代码和交易所标识不一致')
+    return code
 
 def descriptive_metrics(reports, market_cap, quote_date):
     """归母市赚率独立于筛选；只使用行情日已知的报表。"""
@@ -98,13 +124,34 @@ def dupont(reports):
                            missing=missing,reported_roe=reported_roe,source=row.get('source')))
     return result
 
-def list_rows(params, *, daily=False):
+def filter_result(rows,limits,scope):
+    matched, excluded = [], []
+    missing = 0
+    for row in rows:
+        reasons = []
+        for key,target in limits.items():
+            value = number(row.get(key))
+            if value is None:
+                state = 'missing'
+            elif value < target if FILTERS[key]=='min' else value > target:
+                state = 'excluded'
+            else:
+                continue
+            reasons.append({'key':key,'state':state,'value':value,'target':target})
+        if reasons:
+            state = 'missing' if any(r['state']=='missing' for r in reasons) else 'excluded'
+            missing += state=='missing'
+            excluded.append({'code':row['code'],'name':row['name'],'filter_state':state,'filter_reasons':reasons})
+        else:
+            matched.append(row)
+    return matched, excluded, {'scope':scope,'before':len(rows),'matched':len(matched),
+                               'excluded':len(excluded)-missing,'missing':missing}
+
+
+def list_rows(params, *, daily=False, defer_filters=False):
     def get(key):
         return params.get(key,[''])[0].strip()
-    q = ''.join(get('q').casefold().split())
-    if len(q)>80:raise ValueError('搜索内容最多 80 字')
-    if code_match := CODE.fullmatch(q):
-        q = code_match[1]
+    q = search_query(get('q'))
     limits={key:number(get(key)) for key in FILTERS if get(key)}
     if any(v is None or (k in ('std','ratio','debt') and v<0) or
            (k=='positive' and (not v.is_integer() or not 0<=v<=5)) for k,v in limits.items()):
@@ -128,21 +175,19 @@ def list_rows(params, *, daily=False):
             data = [saved.get(code) or {'code':code,'name':directory[code]} for code in codes]
         else:
             data = list(saved.values())
-            if not limits:
+            if not limits or online_enabled:
                 data += [{'code':code,'name':name} for code,name in directory.items() if code not in saved]
-                found = any(q in row['code'] or q in ''.join(row['name'].casefold().split()) for row in data)
+                found = any(q in row['code'] or q in search_key(row['name']) for row in data)
                 if online_enabled and not found and not re.fullmatch(r'[0-9]{6}',q):
                     try:
                         data += list(public_company_suggestions(q).values())
-                        if not any(q in row['code'] or q in ''.join(row['name'].casefold().split()) for row in data):
+                        if not any(q in row['code'] or q in search_key(row['name']) for row in data):
                             lookup_notice='未找到匹配的公司，可再试完整简称或六位股票代码。'
                     except (OSError, ValueError):
                         lookup_notice='公司目录服务暂不可用，可用六位股票代码查询。'
     rows = []
     for r in data:
-        if q and q not in r['code'] and q not in ''.join(r['name'].casefold().split()):continue
-        if any((v:=number(r.get(k))) is None or (v<target if FILTERS[k]=='min' else v>target)
-               for k,target in limits.items()):continue
+        if q and q not in r['code'] and q not in search_key(r['name']):continue
         summary={k:r.get(k) for k in ('code','name','report_date','quote_time','roe','ratio',*limits)}
         summary['has_reports']=bool(r.get('reports') or r.get('market_review',{}).get('metrics'))
         latest=next((p for p in (r.get('reports') or []) if p.get('period')==r.get('report_date')), {})
@@ -154,7 +199,16 @@ def list_rows(params, *, daily=False):
             summary['period_profit']=number(latest.get('profit'))
         if 'market_review' in r:
             summary.update(market_review=r['market_review'],report_count=len(r.get('reports',[])))
+        if online_enabled and q:
+            saved_research=cached_research(r['code'])
+            if saved_research:
+                attach_research(summary,saved_research)
         rows.append(summary)
+    scope=(('今日 '+str(len(rows))+' 家轮换样本') if day and online_enabled else
+           '当前已收录样本' if not q else '本次公司搜索结果')
+    excluded, filter_summary = [], None
+    if limits and not defer_filters:
+        rows, excluded, filter_summary=filter_result(rows,limits,scope)
     page_size=LIMIT if day else 25
     page=max(1,min(int(page),max(1,(len(rows)+page_size-1)//page_size)))
     cutoff=meta.get('cutoff') or max((r.get('report_date') or '' for r in starter_snapshot()),default='') or None
@@ -163,7 +217,8 @@ def list_rows(params, *, daily=False):
             'market_preview':bool(meta.get('market_preview')),'with_data':meta.get('with_data'),
             'multi_period':meta.get('multi_period'),'with_ratio':meta.get('with_ratio'),
             'online':online_enabled,'daily_date':day.isoformat() if day else None,
-            'lookup_notice':lookup_notice,'query':q}
+            'lookup_notice':lookup_notice,'query':q,'filter_summary':filter_summary,
+            'excluded_rows':excluded[:100],'scope':scope}
 
 def ratio_history(row):
     metadata=snapshot_metadata()
@@ -228,26 +283,68 @@ def symbol(code):
 def query(sec,bucket,history=False):
     if not SLOTS.acquire(blocking=False):raise RuntimeError('正在读取另一家公司，请稍后再试。')
     try:
-        proc=subprocess.run([sys.executable,'-B',__file__,sec,*(['history'] if history else [])],
+        mode=history if isinstance(history,str) else 'history' if history else ''
+        proc=subprocess.run([sys.executable,'-B',__file__,sec,*([mode] if mode else [])],
                             capture_output=True,timeout=25,encoding='utf-8')
         if proc.returncode:raise RuntimeError('AKShare 暂未取得财报（可能未安装、上游限流或字段变更）。历史财报仍可查看。')
-        return json.loads(proc.stdout)
+        data=json.loads(proc.stdout)
+        data['checked_at']=datetime.now(BEIJING).isoformat(timespec='seconds')
+        return data
     except subprocess.TimeoutExpired:
         raise RuntimeError('AKShare 请求超时。历史财报仍可查看。') from None
     finally:
         SLOTS.release()
 
-def online(code, history=False):
+def cached_research(code, history=False):
+    with RESEARCH_LOCK:
+        # 完整详情可满足快查，反过来不会冒充历史曲线。
+        keys = [(code, history)] if history else [(code, False),(code, True)]
+        results = [RESEARCH_CACHE[key] for key in keys if key in RESEARCH_CACHE]
+        return max(results,key=lambda d:d['checked_at']) if results else None
+
+
+def attach_research(row,data):
+    research=data.get('research') or {}
+    row['research']=research
+    row['industry']=research.get('industry') or research.get('current',{}).get('industry')
+    for key,metric in research.get('overview',{}).items():
+        if key in FILTERS:
+            row[key]=metric.get('value')
+
+
+def online(code, history=False, cache_only=False):
     if snapshot_metadata().get('demo'):raise RuntimeError('虚构演示公司没有可联网查询的财报。')
     if os.getenv('CAITOU_AKSHARE')!='1':raise RuntimeError('本站未开启联网财报。')
-    from time import time
-    today=beijing_day().isoformat()
-    data=query(symbol(code),int(time()//300),history)
-    return {**data,'source':'AKShare · 东方财富','fetched':today}
+    sec=symbol(code)
+    saved=cached_research(code,history)
+    if cache_only:
+        return ({**saved,'cached':True,'stale':True} if saved else {'cached':False})
+    try:
+        data=query(sec,int(time()//300),history)
+        if not data.get('rows') and history!='history-only':
+            raise RuntimeError('上游未返回该公司的可用财报。')
+        if history=='history-only' and saved:
+            history_result=data.get('research',{}).get('history') or {}
+            old_history=saved.get('research',{}).get('history') or {}
+            if history_result.get('state')=='upstream_unavailable' and old_history.get('points'):
+                raise RuntimeError(history_result.get('reason') or '历史估值来源暂不可用。')
+    except (RuntimeError,ValueError,OSError) as error:
+        if saved:
+            return {**saved,'cached':True,'stale':True,'refresh_error':str(error)}
+        raise
+    data={**data,'source':'AKShare · 东方财富','fetched':data['checked_at'][:10],
+          'stale':False,'cached':False}
+    with RESEARCH_LOCK:
+        key=(code,history)
+        RESEARCH_CACHE[key]=data
+        RESEARCH_CACHE.move_to_end(key)
+        if len(RESEARCH_CACHE)>96:
+            RESEARCH_CACHE.popitem(last=False)
+    return data
 
 
 def load_daily_reports(day, codes):
-    """只更新当日展示的公司，给手动个股查询留一个并发名额。"""
+    """只更新当日展示的公司，给个股概览及历史估值保留并发名额。"""
     def fetch(code):
         try:
             return online(code)
@@ -271,9 +368,11 @@ def load_daily_reports(day, codes):
 
 def public_list(params):
     from public_research import rank_daily
-    result = list_rows(params, daily=True)
+    filters={key:params[key] for key in FILTERS if params.get(key,[''])[0].strip()}
+    live_daily=not params.get('q',[''])[0].strip() and not snapshot_metadata().get('demo') and os.getenv('CAITOU_AKSHARE')=='1'
+    result = list_rows(params, daily=True, defer_filters=live_daily)
     day = result['daily_date']
-    if not day or not result['online'] or any(params.get(key, [''])[0] for key in FILTERS):
+    if not day or not result['online']:
         return result
     codes = [row['code'] for row in result['rows']]
     with DAILY_LOCK:
@@ -288,12 +387,19 @@ def public_list(params):
             data = reports[row['code']] or {}
             rows = data.get('rows') or []
             row['daily_report'] = rows[0] if rows else None
-            row['research'] = data.get('research') or {}
+            attach_research(row,data)
     result['daily_pending'] = pending
     result['daily_reports'] = sum(bool(report and report.get('rows')) for report in reports.values())
-    result['boards'] = rank_daily(result['rows'])
+    if filters:
+        rows, excluded, summary=filter_result(result['rows'],{key:number(value[0]) for key,value in filters.items()},result['scope'])
+        result.update(rows=rows,total=len(rows),excluded_rows=excluded,filter_summary=summary)
+    boards=rank_daily(result['rows'])
+    result['boards']=boards
     return result
 
 if __name__=='__main__':
-    from public_research import fetch_analysis
-    print(json.dumps(fetch_analysis(sys.argv[1],history='history' in sys.argv[2:]),allow_nan=False))
+    from public_research import fetch_analysis, fetch_history
+    mode=sys.argv[2:]
+    result=fetch_history(sys.argv[1]) if 'history-only' in mode else fetch_analysis(
+        sys.argv[1],history='history' in mode,overview=True)
+    print(json.dumps(result,allow_nan=False))

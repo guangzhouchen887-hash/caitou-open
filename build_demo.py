@@ -42,6 +42,7 @@ def demonstration():
             revenue=asset*(.7+index%5*.14)
             base=dict(period=period,ann=ann,available_at=ann,source=SOURCE)
             reports[period]=dict(**base,roe=roe,profit=profit,deduct=profit*.95,revenue=revenue,
+                revenue_label='虚构营业总收入',ocf=profit*(.95+index%7*.055),
                 assets=asset,equity=equity,net_margin=100*net/revenue)
             balances[period]=dict(**base,assets=asset,equity=equity,cash=.1*asset,minority=.03*equity,
                 current_assets=.46*asset,current_liabilities=.25*asset,fixed=.16*asset,
@@ -57,12 +58,17 @@ def demonstration():
             for offset,day in enumerate(('2024-06-28','2024-09-30','2024-12-31','2025-03-31',
                                         '2025-06-30','2025-09-30','2025-12-31','2026-03-31'))],DAY)
         history.update(demo=True,source='菜投虚构 TTM PE',note='仅展示样本财报和估值的计算过程。')
+        window=[reports[f'{year}-12-31'] for year in range(2021,2026)]
+        values=dict(roe=current['roe'],std=pstdev(r['roe'] for r in window),ratio=current['ratio'],
+                    debt=100*(1-latest['equity']/latest['assets']),
+                    cash=sum(r['ocf'] for r in window)/sum(r['profit'] for r in window),positive=5)
+        overview={k:dict(value=v,period=period if k in ('ratio','debt') else '2021–2025',
+                         source=SOURCE,state='available',reason='') for k,v in values.items()}
         detail=dict(current=current,history=history,dupont=dupont_reports(balances,income,reports),
+                    overview=overview,annual=window,industry='虚构行业',
                     magic=public_magic(latest_quote,balances,income,period))
         rows.append(dict(code=code,name='示例·'+name,report_date=period,reports=list(reversed(list(reports.values()))),
-            report_source=SOURCE,quote_time=latest_quote['time'],pe=current['pe'],ratio=current['ratio'],
-            roe=current['roe'],std=pstdev(reports[f'{year}-12-31']['roe'] for year in range(2021,2026)),
-            debt=100*(1-latest['equity']/latest['assets']),positive=5,demo_research=detail))
+            report_source=SOURCE,quote_time=latest_quote['time'],pe=current['pe'],**values,demo_research=detail))
     return dict(metadata={'demo':True,'demo_day':DAY.isoformat(),'cutoff':'2025-12-31',
                           'source':'菜投虚构演示数据'},rows=rows)
 
@@ -78,16 +84,29 @@ def main():
     script="""
 const offline=__DATA__;
 async function api(path){
- const url=new URL(path,'https://demo.example'), q=(url.searchParams.get('q')||'').toLowerCase().replace(/\\s/g,'');
+ const url=new URL(path,'https://demo.example'), q=(url.searchParams.get('q')||'').normalize('NFKC').toLowerCase().replace(/\\s/g,'');
  if(url.pathname==='/api/history_company')return structuredClone(offline.companies[url.searchParams.get('code')]);
  if(url.pathname!=='/api/history_list')throw Error('离线演示只使用虚构快照');
  const data=structuredClone(offline.daily);
  const limits=Object.entries(Object.fromEntries(url.searchParams)).filter(([k,v])=>v!==''&&Object.hasOwn(filterLabels,k));
  if(q||limits.length){
   const pool=q?Object.values(offline.companies).filter(r=>r.code.includes(q)||r.name.toLowerCase().includes(q)):data.rows;
-  data.rows=pool.filter(r=>limits.every(([k,v])=>r[k]!=null&&(['roe','cash','positive'].includes(k)?r[k]>=Number(v):r[k]<=Number(v))));
+  data.excluded_rows=[];
+  data.rows=pool.filter(r=>{
+   const reasons=limits.flatMap(([k,v])=>r[k]==null?[{key:k,state:'missing',value:null,target:Number(v)}]:
+    (['roe','cash','positive'].includes(k)?r[k]<Number(v):r[k]>Number(v))?[{key:k,state:'excluded',value:r[k],target:Number(v)}]:[]);
+   if(!reasons.length)return true;
+   data.excluded_rows.push({code:r.code,name:r.name,filter_state:reasons.some(e=>e.state==='missing')?'missing':'excluded',filter_reasons:reasons});
+   return false;
+  });
   data.rows=data.rows.map(r=>({...r,has_reports:true}));
   data.total=data.rows.length;delete data.boards;
+  data.query=q;
+  data.scope=q?'本次公司搜索结果':'今日演示样本';
+  if(limits.length){
+   const missing=data.excluded_rows.filter(r=>r.filter_state==='missing').length;
+   data.filter_summary={scope:data.scope,before:pool.length,matched:data.rows.length,excluded:data.excluded_rows.length-missing,missing};
+  }
   if(q)data.daily_date=null;
  }
  return data;

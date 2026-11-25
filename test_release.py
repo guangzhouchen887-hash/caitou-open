@@ -39,7 +39,7 @@ class ReleaseTests(unittest.TestCase):
                     url=f'http://127.0.0.1:{server.server_port}'
                     opener=build_opener(ProxyHandler({}))
                     with opener.open(url+'/',timeout=3) as response:
-                        self.assertIn('v2.38.23',response.read().decode())
+                        self.assertIn(hosted.VERSION_LABEL,response.read().decode())
                     with opener.open(url+'/demo',timeout=3) as response:
                         self.assertIn('菜投虚构 TTM PE',response.read().decode())
                     with opener.open(url+'/api/history_list',timeout=3) as response:
