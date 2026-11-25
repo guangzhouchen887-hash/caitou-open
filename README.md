@@ -4,6 +4,8 @@
 
 在线版无需安装。可搜索名称或六位代码，首页展示每日 20 家，榜单随取数完成陆续填入。切换「各公司最新数据」可逐家核对行情日与财报期。
 
+联网缓存未命中的手动查询受每 IP 20 次/分钟、200 次/滚动 24 小时限制。缓存命中、每日样本进度和内置档案不消耗个人额度。重新查询沿用普通缓存，访问上游失败后通常至少等待五分钟才重试。
+
 **搜一家公司，在同一页看历史和最新市赚率、杜邦拆解、神奇公式原值。** 菜投用来缩小研究范围，最终要结合公司公告和商业模式判断。
 
 [![菜投离线演示首页](docs/preview.png)](index.html)
@@ -63,7 +65,7 @@ python -B build_demo.py
 python -B -m unittest discover -v
 ```
 
-`build_demo.py` 使用确定性的虚构财务原值生成快照和单文件演示。目录内的 SHA-256 清单记录打包文件。当前版本为 **v2.38.28**。项目自有代码按 [MIT](LICENSE) 发布。第三方来源、公告及数据沿用各自的权利和使用条件。勘误与权利问题可通过 [Issues](https://github.com/guangzhouchen887-hash/caitou-open/issues) 反馈。详见 [发布核对](PUBLIC_RELEASE.md)。
+`build_demo.py` 使用确定性的虚构财务原值生成快照和单文件演示。目录内的 SHA-256 清单记录打包文件。当前版本为 **v2.38.29**。项目自有代码按 [MIT](LICENSE) 发布。第三方来源、公告及数据沿用各自的权利和使用条件。勘误与权利问题可通过 [Issues](https://github.com/guangzhouchen887-hash/caitou-open/issues) 反馈。详见 [发布核对](PUBLIC_RELEASE.md)。
 
 ### 研究与筛选
 

@@ -539,14 +539,14 @@ async function show(code,{name=code, updateLink=true}={}){
  function render(){renderFinancials(blocks,snapshot,main);}
  function renderHistory(){if(!hk)blocks.valuation.replaceChildren(showRatioHistory(historical,historyLoading));}
  render();renderHistory();
- const refresh=el('button','更新行情与财报');refresh.type='button';
+ const refresh=el('button','重新查询行情与财报');refresh.type='button';
  const refreshHistory=el('button','重试历史估值');refreshHistory.type='button';refreshHistory.hidden=true;
  dataControls.append(refresh,mainStatus);historyStatus.after(refreshHistory);
- async function updateMain(force=false){
+ async function updateMain(){
   refresh.disabled=true;
   mainStatus.textContent=main?'正在更新，仍可查看上次结果。':'正在读取行情、六项指标、盈利及杜邦。';
   try{
-   const data=await api('/api/akshare_financials?history=0&code='+encoded+(force?'&fresh=1':''));
+   const data=await api('/api/akshare_financials?history=0&code='+encoded);
    if(id!==detailSerial)return;
    triedFresh=true;
    if(hk&&data.research?.history?.reason)historical=data.research.history;
@@ -587,7 +587,7 @@ async function show(code,{name=code, updateLink=true}={}){
    if(id===detailSerial)renderHistory();
   }
  }
- refresh.onclick=()=>void updateMain(true);refreshHistory.onclick=()=>void updateHistory();
+ refresh.onclick=()=>void updateMain();refreshHistory.onclick=()=>void updateHistory();
  refresh.hidden=!online;
  if(online){
   api('/api/akshare_financials?cache=1&code='+encoded).then(data=>{

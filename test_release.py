@@ -7,9 +7,28 @@ from http.server import ThreadingHTTPServer
 from threading import Thread
 
 import hosted
+from request_budget import Budget, Limited
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_upstream_budget_uses_rolling_windows_and_independent_clients(self):
+        now=[0]
+        budget=Budget(minute=2,day=3,clock=lambda:now[0])
+        budget.charge('a')
+        budget.charge('a')
+        with self.assertRaises(Limited) as minute:
+            budget.charge('a')
+        self.assertEqual(minute.exception.retry_after,60)
+        budget.charge('b')
+        budget.charge(None)
+        now[0]=60
+        budget.charge('a')
+        with self.assertRaises(Limited) as day:
+            budget.charge('a')
+        self.assertEqual(day.exception.retry_after,86340)
+        now[0]=86400
+        budget.charge('a')
+
     def test_default_demo_offline_with_three_complete_boards(self):
         with patch.dict(os.environ, {'CAITOU_PUBLIC_SNAPSHOT':'','CAITOU_ENABLE_AKSHARE':'0'}):
             hosted.configure()
@@ -56,6 +75,12 @@ class ReleaseTests(unittest.TestCase):
                     with self.assertRaises(HTTPError) as blocked:
                         opener.open(url+'/api/akshare_financials?code=000333',timeout=3)
                     self.assertEqual(blocked.exception.code,503)
+                    with patch('simple_data.online',side_effect=Limited(12)) as lookup:
+                        with self.assertRaises(HTTPError) as limited:
+                            opener.open(url+'/api/akshare_financials?code=000333&fresh=1',timeout=3)
+                        self.assertEqual(limited.exception.code,429)
+                        self.assertEqual(limited.exception.headers['Retry-After'],'12')
+                        lookup.assert_called_once_with('000333',history=False,cache_only=False)
                 finally:
                     server.shutdown()
 

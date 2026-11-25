@@ -11,11 +11,12 @@ from functools import lru_cache
 from statistics import mean, pstdev
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from threading import BoundedSemaphore, Lock, Thread
-from time import time
+from time import monotonic, time
 from unicodedata import normalize as normalize_unicode
 from daily_companies import CATALOG, LIMIT, beijing_day, rotate
 from lookup import CODE, public_company_suggestions, starter_snapshot, snapshot_metadata
 import hk_research
+from request_budget import Limited, charge
 
 FIELDS = ('period','ann','roe','profit','deduct','revenue')
 SLOTS = BoundedSemaphore(4)
@@ -27,9 +28,38 @@ RESEARCH_CACHE = OrderedDict()
 RESEARCH_OBSERVATIONS = OrderedDict()
 REQUESTS_LOCK = Lock()
 REQUESTS = {}
+FAILED_REQUESTS = OrderedDict()
 OBSERVATION_DAYS = 7
 CACHE_SECONDS = 300
 BEIJING = timezone(timedelta(hours=8))
+
+
+class UpstreamFailure(RuntimeError):
+    pass
+
+
+def take_upstream_slot():
+    if not SLOTS.acquire(blocking=False):
+        raise Limited(3)
+    try:
+        charge()
+    except Limited:
+        SLOTS.release()
+        raise
+
+
+@lru_cache(maxsize=128)
+def directory_lookup(query, exact, hk, bucket):
+    take_upstream_slot()
+    try:
+        if hk:
+            return hk_research.search(query, online=True, exact=exact)
+        try:
+            return public_company_suggestions(query), ''
+        except (OSError, ValueError):
+            return {}, '公司目录服务暂不可用，可用六位股票代码查询。'
+    finally:
+        SLOTS.release()
 
 def number(value):
     if isinstance(value,bool):return None
@@ -61,6 +91,8 @@ def search_query(value, *, hk_market=False):
     if not match:
         return normalized
     code=match[1]
+    if code.startswith(('200','900','43','83','87')):
+        symbol(code)
     qualifiers=normalized.split(code)
     if any(qualifiers):
         exchange=symbol(code).split('.')[1].casefold()
@@ -190,7 +222,10 @@ def list_rows(params, *, daily=False, defer_filters=False):
     lookup_notice = ''
     if hk_search:
         if q:
-            matches, lookup_notice = hk_research.search(get('q'), online=online_enabled, exact=hk_exact)
+            if online_enabled:
+                matches, lookup_notice = directory_lookup(q if hk_exact else get('q'),hk_exact,True,int(time()//CACHE_SECONDS))
+            else:
+                matches, lookup_notice = hk_research.search(get('q'),online=False,exact=hk_exact)
             data = list(matches.values())
         else:
             data = []
@@ -210,8 +245,9 @@ def list_rows(params, *, daily=False, defer_filters=False):
                 found = any(q in row['code'] or q in search_key(row['name']) for row in data)
                 if online_enabled and not found and not re.fullmatch(r'[0-9]{6}',q):
                     try:
-                        data += list(public_company_suggestions(q).values())
-                        if not any(q in row['code'] or q in search_key(row['name']) for row in data):
+                        matches, lookup_notice = directory_lookup(q,None,False,int(time()//CACHE_SECONDS))
+                        data += list(matches.values())
+                        if not lookup_notice and not any(q in row['code'] or q in search_key(row['name']) for row in data):
                             lookup_notice='未找到匹配的公司，可再试完整简称或六位股票代码。'
                     except (OSError, ValueError):
                         lookup_notice='公司目录服务暂不可用，可用六位股票代码查询。'
@@ -315,35 +351,48 @@ def symbol(code):
     if hk_code:
         return hk_code
     if not re.fullmatch(r'[0-9]{6}',code):raise ValueError('请输入六位股票代码')
-    market='SH' if code.startswith('6') else 'SZ' if code.startswith(('0','3')) else 'BJ' if code.startswith(('4','8','9')) else None
+    if code.startswith(('200','900')):raise ValueError('公开版暂不支持 B 股')
+    if code.startswith(('43','83','87')):raise ValueError('请输入北交所现行 920 代码或按公司名查询')
+    market='SH' if code.startswith(('60','68')) else 'SZ' if code.startswith(('00','30')) else 'BJ' if code.startswith('920') else None
     if not market:raise ValueError('暂不支持该股票代码')
     return code+'.'+market
 
 @lru_cache(maxsize=64)
 def _execute_query(sec,bucket,history=False):
-    if not SLOTS.acquire(blocking=False):raise RuntimeError('正在读取另一家公司，请稍后再试。')
+    take_upstream_slot()
     try:
         mode=history if isinstance(history,str) else 'history' if history else ''
         proc=subprocess.run([sys.executable,'-B',__file__,sec,*([mode] if mode else [])],
                             capture_output=True,timeout=25,encoding='utf-8')
         if proc.returncode:
             if sec.endswith('.HK'):
-                raise RuntimeError('港股来源暂未取得可核实行情或财报，可查阅港交所披露。')
-            raise RuntimeError('AKShare 暂未取得财报（可能未安装、上游限流或字段变更）。历史财报仍可查看。')
+                raise UpstreamFailure('港股来源暂未取得可核实行情或财报，可查阅港交所披露。')
+            raise UpstreamFailure('AKShare 暂未取得财报。历史财报仍可查看。')
         data=json.loads(proc.stdout)
+        if not data.get('rows') and not (sec.endswith('.HK') and data.get('quote')) and history!='history-only':
+            raise UpstreamFailure('上游未返回该公司的可用财报。')
+        if history=='history-only' and (data.get('research',{}).get('history') or {}).get('state')=='upstream_unavailable':
+            raise UpstreamFailure('历史估值来源暂不可用，可稍后重试。')
         data['checked_at']=datetime.now(BEIJING).isoformat(timespec='seconds')
         return data
     except subprocess.TimeoutExpired:
         if sec.endswith('.HK'):
-            raise RuntimeError('港股数据请求超时，可稍后重试或查阅港交所披露。') from None
-        raise RuntimeError('AKShare 请求超时。历史财报仍可查看。') from None
+            raise UpstreamFailure('港股数据请求超时，可稍后重试或查阅港交所披露。') from None
+        raise UpstreamFailure('AKShare 请求超时。历史财报仍可查看。') from None
     finally:
         SLOTS.release()
 
 
 def query(sec,bucket,history=False):
     key=(sec,bucket,history)
+    failure_key=(sec,history)
     with REQUESTS_LOCK:
+        failure=FAILED_REQUESTS.get(failure_key)
+        if failure:
+            expires,message=failure
+            if expires>monotonic():
+                raise UpstreamFailure(message)
+            FAILED_REQUESTS.pop(failure_key)
         future=REQUESTS.get(key)
         leader=future is None
         if leader:
@@ -355,6 +404,12 @@ def query(sec,bucket,history=False):
         future.set_result(data)
         return data
     except BaseException as error:
+        if isinstance(error,UpstreamFailure):
+            with REQUESTS_LOCK:
+                FAILED_REQUESTS[failure_key]=(monotonic()+CACHE_SECONDS,str(error))
+                FAILED_REQUESTS.move_to_end(failure_key)
+                if len(FAILED_REQUESTS)>256:
+                    FAILED_REQUESTS.popitem(last=False)
         future.set_exception(error)
         raise
     finally:
@@ -415,7 +470,7 @@ def attach_research(row,data):
             row[key]=metric.get('value')
 
 
-def online(code, history=False, cache_only=False, fresh=False):
+def online(code, history=False, cache_only=False):
     if snapshot_metadata().get('demo'):raise RuntimeError('虚构演示公司没有可联网查询的财报。')
     if os.getenv('CAITOU_AKSHARE')!='1':raise RuntimeError('本站未开启联网财报。')
     sec=symbol(code)
@@ -430,9 +485,7 @@ def online(code, history=False, cache_only=False, fresh=False):
         age=(datetime.now(BEIJING)-checked).total_seconds()
         return {**saved,'cached':True,'stale':age>CACHE_SECONDS}
     try:
-        now=time()
-        bucket=('fresh',int(now//4)) if fresh else int(now//CACHE_SECONDS)
-        data=query(sec,bucket,history)
+        data=query(sec,int(time()//CACHE_SECONDS),history)
         if not data.get('rows') and not (hk and data.get('quote')) and history!='history-only':
             raise RuntimeError('上游未返回该公司的可用财报。')
         if history=='history-only' and saved:
@@ -440,6 +493,8 @@ def online(code, history=False, cache_only=False, fresh=False):
             old_history=saved.get('research',{}).get('history') or {}
             if history_result.get('state')=='upstream_unavailable' and old_history.get('points'):
                 raise RuntimeError(history_result.get('reason') or '历史估值来源暂不可用。')
+    except Limited:
+        raise
     except (RuntimeError,ValueError,OSError) as error:
         if saved:
             return {**saved,'cached':True,'stale':True,'refresh_error':str(error)}

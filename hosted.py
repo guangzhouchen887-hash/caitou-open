@@ -2,6 +2,7 @@
 import json
 import importlib.util
 import os
+from ipaddress import ip_address
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import sys
@@ -10,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 PROGRAM = Path(__file__).resolve().parent / 'program'
 sys.path.insert(0,str(PROGRAM))
 import simple_data
+from request_budget import Limited, client
 from public_research import rank_daily
 from version_info import VERSION_LABEL
 
@@ -48,12 +50,14 @@ class Gateway(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
-    def response(self,status,data,kind='application/json; charset=utf-8'):
+    def response(self,status,data,kind='application/json; charset=utf-8',retry_after=None):
         payload=data if isinstance(data,bytes) else json.dumps(data,ensure_ascii=False,allow_nan=False).encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type',kind)
         self.send_header('Content-Length',str(len(payload)))
         self.send_header('Cache-Control','no-store')
+        if retry_after is not None:
+            self.send_header('Retry-After',str(retry_after))
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Referrer-Policy','no-referrer')
         self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
@@ -67,6 +71,16 @@ class Gateway(BaseHTTPRequestHandler):
         path=urlsplit(self.path)
         params=parse_qs(path.query)
         code=params.get('code',[''])[0]
+        address=self.client_address[0]
+        if os.getenv('RENDER')=='true':
+            # Render appends a verified client address on the right of the incoming chain.
+            forwarded=','.join(self.headers.get_all('X-Forwarded-For',[]))
+            if forwarded:
+                try:
+                    address=str(ip_address(forwarded.rsplit(',',1)[-1].strip()))
+                except ValueError:
+                    pass
+        token=client.set(address)
         try:
             if path.path=='/':
                 return self.response(200,render_page().encode('utf-8'),'text/html; charset=utf-8')
@@ -83,12 +97,15 @@ class Gateway(BaseHTTPRequestHandler):
             if path.path=='/api/akshare_financials':
                 mode='history-only' if params.get('section')==['history'] else params.get('history')==['1']
                 return self.response(200,simple_data.online(code, history=mode,
-                                                            cache_only=params.get('cache')==['1'],
-                                                            fresh=params.get('fresh')==['1']))
+                                                            cache_only=params.get('cache')==['1']))
+        except Limited as error:
+            return self.response(429,{'error':str(error)},retry_after=error.retry_after)
         except ValueError as error:
             return self.response(400,{'error':str(error)})
         except (OSError, RuntimeError) as error:
             return self.response(503,{'error':str(error) if isinstance(error,RuntimeError) else '数据暂不可用。'})
+        finally:
+            client.reset(token)
         self.response(404,{'error':'未找到。'})
 
 

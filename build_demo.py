@@ -75,7 +75,7 @@ def demonstration():
 
 def main():
     target=PROGRAM/'demo_snapshot.json'
-    target.write_text(encode(demonstration())+'\n','utf-8')
+    target.write_text(encode(demonstration())+'\n','utf-8',newline='\n')
     os.environ.update(CAITOU_ENABLE_AKSHARE='0',CAITOU_PUBLIC_SNAPSHOT=str(target))
     configure()
     from hosted import history_list
@@ -123,7 +123,7 @@ async function api(path){
     end=page.index('function table(',start)
     page=page[:start]+script+page[end:]
     icon=quote((PROGRAM/'caitou-logo.svg').read_text('utf-8'),safe='')
-    (ROOT/'index.html').write_text(page.replace('/api/caitou-logo.svg','data:image/svg+xml,'+icon),'utf-8')
+    (ROOT/'index.html').write_text(page.replace('/api/caitou-logo.svg','data:image/svg+xml,'+icon),'utf-8',newline='\n')
 
 
 if __name__=='__main__':

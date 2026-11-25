@@ -9,6 +9,29 @@ from lookup import public_lookup
 
 
 class PublicLookupTests(unittest.TestCase):
+    def test_live_symbols_reject_b_and_legacy_beijing_codes(self):
+        from simple_data import symbol
+        for code, expected in [('600519','600519.SH'),('688001','688001.SH'),('000333','000333.SZ'),
+                               ('300750','300750.SZ'),('920002','920002.BJ'),('00700','00700.HK')]:
+            self.assertEqual(symbol(code),expected)
+        for code in ('900901','200012'):
+            with self.assertRaisesRegex(ValueError,'B 股'):
+                symbol(code)
+        with self.assertRaisesRegex(ValueError,'920'):
+            symbol('873690')
+
+    def test_upstream_failure_cached_across_buckets_then_retried(self):
+        from simple_data import FAILED_REQUESTS, UpstreamFailure, query
+        now=[1000]
+        with (patch.dict(FAILED_REQUESTS,{},clear=True),
+              patch('simple_data.monotonic',side_effect=lambda:now[0]),
+              patch('simple_data._execute_query',side_effect=[UpstreamFailure('timeout'),{'ok':True}]) as fetch):
+            for bucket in (4,5):
+                with self.assertRaisesRegex(UpstreamFailure,'timeout'):
+                    query('000333.SZ',bucket)
+            self.assertEqual(fetch.call_count,1)
+            now[0]+=300
+            self.assertEqual(query('000333.SZ',6),{'ok':True})
     def test_history_rejects_future_wrong_basis_and_conflicting_quote_dates(self):
         from simple_data import ratio_history
         valid=dict(quote_date='2026-05-08',report_date='2025-12-31',available_at='2026-04-20',pe=20,roe=20,source='fixture',pe_basis='TTM')
