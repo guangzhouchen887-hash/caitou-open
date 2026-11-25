@@ -88,6 +88,10 @@ async function api(path){
  if(url.pathname==='/api/history_company')return structuredClone(offline.companies[url.searchParams.get('code')]);
  if(url.pathname!=='/api/history_list')throw Error('离线演示只使用虚构快照');
  const data=structuredClone(offline.daily);
+ if(url.searchParams.get('market')==='HK'||isHongKong(companyCode(q))){
+  delete data.boards;
+  return {...data,rows:[],total:0,query:q,daily_date:null,lookup_notice:'离线演示只包含虚构 A 股样本，查询港股请打开网页版。'};
+ }
  const limits=Object.entries(Object.fromEntries(url.searchParams)).filter(([k,v])=>v!==''&&Object.hasOwn(filterLabels,k));
  const checkOperating=url.searchParams.get('exclude_deterioration')==='1';
  if(q||limits.length||checkOperating){

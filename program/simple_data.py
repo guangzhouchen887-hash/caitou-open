@@ -15,6 +15,7 @@ from time import time
 from unicodedata import normalize as normalize_unicode
 from daily_companies import CATALOG, LIMIT, beijing_day, rotate
 from lookup import CODE, public_company_suggestions, starter_snapshot, snapshot_metadata
+import hk_research
 
 FIELDS = ('period','ann','roe','profit','deduct','revenue')
 SLOTS = BoundedSemaphore(4)
@@ -49,10 +50,13 @@ def search_key(value):
     return ''.join(normalize_unicode('NFKC',value).casefold().split())
 
 
-def search_query(value):
+def search_query(value, *, hk_market=False):
     normalized=search_key(value)
     if len(normalized)>80:
         raise ValueError('搜索内容最多 80 字')
+    hk_code=hk_research.canonical_code(normalized,market_selected=hk_market)
+    if hk_code:
+        return hk_code
     match=CODE.fullmatch(normalized)
     if not match:
         return normalized
@@ -165,9 +169,14 @@ def filter_result(rows,limits,scope,exclude_deterioration=False):
 def list_rows(params, *, daily=False, defer_filters=False):
     def get(key):
         return params.get(key,[''])[0].strip()
-    q = search_query(get('q'))
-    exclude_deterioration=get('exclude_deterioration')=='1'
-    limits={key:number(get(key)) for key in FILTERS if get(key)}
+    market = get('market').upper()
+    q = search_query(get('q'),hk_market=market=='HK')
+    hk_exact = q if hk_research.HK_CODE.fullmatch(q) else None
+    hk_search = bool(hk_exact or market=='HK')
+    if market=='HK' and re.fullmatch(r'[0-9]{6}',q):
+        raise ValueError('港股股票代码最多五位，请切换到 A 股搜索六位代码。')
+    exclude_deterioration=not hk_search and get('exclude_deterioration')=='1'
+    limits={key:number(get(key)) for key in FILTERS if not hk_search and get(key)}
     if any(v is None or (k in ('std','ratio','debt') and v<0) or
            (k=='positive' and (not v.is_integer() or not 0<=v<=5)) for k,v in limits.items()):
         raise ValueError('筛选条件无效；上限不得为负，扣非盈利年数为 0 至 5 的整数')
@@ -176,10 +185,16 @@ def list_rows(params, *, daily=False, defer_filters=False):
     data = starter_snapshot()
     meta = snapshot_metadata()
     online_enabled = not meta.get('demo') and os.getenv('CAITOU_AKSHARE')=='1'
-    day = (iso_day(meta.get('demo_day')) or beijing_day()) if daily and not q else None
+    day = (iso_day(meta.get('demo_day')) or beijing_day()) if daily and not q and not hk_search else None
     coverage = len(data)
     lookup_notice = ''
-    if daily:
+    if hk_search:
+        if q:
+            matches, lookup_notice = hk_research.search(get('q'), online=online_enabled, exact=hk_exact)
+            data = list(matches.values())
+        else:
+            data = []
+    elif daily:
         saved = {row['code']:row for row in data}
         with_reports = {code for code, row in saved.items() if row.get('reports') or row.get('market_review',{}).get('metrics')}
         directory = CATALOG if online_enabled else {}
@@ -202,8 +217,10 @@ def list_rows(params, *, daily=False, defer_filters=False):
                         lookup_notice='公司目录服务暂不可用，可用六位股票代码查询。'
     rows = []
     for r in data:
-        if q and q not in r['code'] and q not in search_key(r['name']):continue
+        if not hk_search and q and q not in r['code'] and q not in search_key(r['name']):continue
         summary={k:r.get(k) for k in ('code','name','report_date','quote_time','roe','ratio',*limits)}
+        if hk_search:
+            summary.update(market='HK',exchange='HKEX',source_url=r['source_url'])
         summary['has_reports']=bool(r.get('reports') or r.get('market_review',{}).get('metrics'))
         latest=next((p for p in (r.get('reports') or []) if p.get('period')==r.get('report_date')), {})
         annual=str(latest.get('period','')).endswith('-12-31')
@@ -221,7 +238,7 @@ def list_rows(params, *, daily=False, defer_filters=False):
         if meta.get('demo') and r.get('demo_research'):
             summary['research']=r['demo_research']
         rows.append(summary)
-    scope=(('今日 '+str(len(rows))+' 家轮换样本') if day and online_enabled else
+    scope=('港股搜索结果' if hk_search else ('今日 '+str(len(rows))+' 家轮换样本') if day and online_enabled else
            '当前已收录样本' if not q else '本次公司搜索结果')
     excluded, filter_summary = [], None
     if (limits or exclude_deterioration) and not defer_filters:
@@ -284,6 +301,9 @@ def roe_history(row):
     return {'points':points,'mean':avg if matches else None,'std':std if matches else None}
 
 def company(code):
+    hk_code=hk_research.canonical_code(search_key(code))
+    if hk_code:
+        return {**hk_research.identity(hk_code), 'reports':[], 'valuation_reason':hk_research.NO_VALUATION}
     if not re.fullmatch(r'[0-9]{6}',code):raise ValueError('请输入六位股票代码')
     for row in starter_snapshot():
         if row['code']==code:return {**row,'dupont':dupont(row.get('reports') or []),'ratio_history':ratio_history(row),
@@ -291,6 +311,9 @@ def company(code):
     return {'code':code,'name':CATALOG.get(code,code),'reports':[]}
 
 def symbol(code):
+    hk_code=hk_research.canonical_code(search_key(code))
+    if hk_code:
+        return hk_code
     if not re.fullmatch(r'[0-9]{6}',code):raise ValueError('请输入六位股票代码')
     market='SH' if code.startswith('6') else 'SZ' if code.startswith(('0','3')) else 'BJ' if code.startswith(('4','8','9')) else None
     if not market:raise ValueError('暂不支持该股票代码')
@@ -303,11 +326,16 @@ def _execute_query(sec,bucket,history=False):
         mode=history if isinstance(history,str) else 'history' if history else ''
         proc=subprocess.run([sys.executable,'-B',__file__,sec,*([mode] if mode else [])],
                             capture_output=True,timeout=25,encoding='utf-8')
-        if proc.returncode:raise RuntimeError('AKShare 暂未取得财报（可能未安装、上游限流或字段变更）。历史财报仍可查看。')
+        if proc.returncode:
+            if sec.endswith('.HK'):
+                raise RuntimeError('港股来源暂未取得可核实行情或财报，可查阅港交所披露。')
+            raise RuntimeError('AKShare 暂未取得财报（可能未安装、上游限流或字段变更）。历史财报仍可查看。')
         data=json.loads(proc.stdout)
         data['checked_at']=datetime.now(BEIJING).isoformat(timespec='seconds')
         return data
     except subprocess.TimeoutExpired:
+        if sec.endswith('.HK'):
+            raise RuntimeError('港股数据请求超时，可稍后重试或查阅港交所披露。') from None
         raise RuntimeError('AKShare 请求超时。历史财报仍可查看。') from None
     finally:
         SLOTS.release()
@@ -391,6 +419,10 @@ def online(code, history=False, cache_only=False, fresh=False):
     if snapshot_metadata().get('demo'):raise RuntimeError('虚构演示公司没有可联网查询的财报。')
     if os.getenv('CAITOU_AKSHARE')!='1':raise RuntimeError('本站未开启联网财报。')
     sec=symbol(code)
+    hk = sec.endswith('.HK')
+    if hk:
+        code=sec
+        history=False
     saved=cached_research(code,history)
     if cache_only:
         if not saved:return {'cached':False}
@@ -401,7 +433,7 @@ def online(code, history=False, cache_only=False, fresh=False):
         now=time()
         bucket=('fresh',int(now//4)) if fresh else int(now//CACHE_SECONDS)
         data=query(sec,bucket,history)
-        if not data.get('rows') and history!='history-only':
+        if not data.get('rows') and not (hk and data.get('quote')) and history!='history-only':
             raise RuntimeError('上游未返回该公司的可用财报。')
         if history=='history-only' and saved:
             history_result=data.get('research',{}).get('history') or {}
@@ -412,8 +444,13 @@ def online(code, history=False, cache_only=False, fresh=False):
         if saved:
             return {**saved,'cached':True,'stale':True,'refresh_error':str(error)}
         raise
-    data={**data,'source':'AKShare · 东方财富','fetched':data['checked_at'][:10],
+    data={**data,'source':data.get('source') or 'AKShare · 东方财富','fetched':data['checked_at'][:10],
           'stale':False,'cached':False}
+    if hk and saved:
+        if not data.get('quote') and saved.get('quote'):
+            data['quote']={**saved['quote'],'stale':True}
+        if not data.get('rows') and saved.get('rows'):
+            data.update(rows=saved['rows'],reports_stale=True)
     return record_research(code,history,data)
 
 
@@ -479,8 +516,12 @@ def public_list(params):
     return result
 
 if __name__=='__main__':
-    from public_research import fetch_analysis, fetch_history
+    sec=sys.argv[1]
     mode=sys.argv[2:]
-    result=fetch_history(sys.argv[1]) if 'history-only' in mode else fetch_analysis(
-        sys.argv[1],history='history' in mode,overview=True)
+    if sec.endswith('.HK'):
+        result=hk_research.fetch(sec)
+    else:
+        from public_research import fetch_analysis, fetch_history
+        result=fetch_history(sec) if 'history-only' in mode else fetch_analysis(
+            sec,history='history' in mode,overview=True)
     print(json.dumps(result,allow_nan=False))

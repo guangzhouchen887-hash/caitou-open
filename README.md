@@ -40,6 +40,12 @@ python -B hosted.py
 
 ## 指标怎么看
 
+### 港股查询
+
+可用五位代码（如 `01211`）、明确带市场的代码（如 `01211.HK`），或从港股查询入口按名称查找。双重上市公司的港股与 A 股各自对应不同证券，港股详情使用港股行情和当地披露入口。行情币种、财报币种和来源分别标注。港股不纳入 A 股每日样本，无法核对分母或币种时，估值不套用 A 股公式。
+
+榜单按页面说明中的研究指标排序，保留参与范围、同行情日或同财年，省去名次序号。
+
 | 指标 | 计算和比较边界 |
 | --- | --- |
 | 市赚率 | TTM PE 除以连续五年披露的年报加权 ROE 均值，20% 按 20 计。最新值使用行情时点能确认已披露的利润。历史值使用明确标记的历史 TTM PE 与当时可用的 ROE。 |
@@ -57,7 +63,7 @@ python -B build_demo.py
 python -B -m unittest discover -v
 ```
 
-`build_demo.py` 使用确定性的虚构财务原值生成快照和单文件演示。目录内的 SHA-256 清单记录打包文件。当前版本为 **v2.38.27**。项目自有代码按 [MIT](LICENSE) 发布。第三方来源、公告及数据沿用各自的权利和使用条件。勘误与权利问题可通过 [Issues](https://github.com/guangzhouchen887-hash/caitou-open/issues) 反馈。详见 [发布核对](PUBLIC_RELEASE.md)。
+`build_demo.py` 使用确定性的虚构财务原值生成快照和单文件演示。目录内的 SHA-256 清单记录打包文件。当前版本为 **v2.38.28**。项目自有代码按 [MIT](LICENSE) 发布。第三方来源、公告及数据沿用各自的权利和使用条件。勘误与权利问题可通过 [Issues](https://github.com/guangzhouchen887-hash/caitou-open/issues) 反馈。详见 [发布核对](PUBLIC_RELEASE.md)。
 
 ### 研究与筛选
 
