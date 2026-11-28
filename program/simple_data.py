@@ -310,6 +310,8 @@ def ratio_history(row):
             points[quote]=point
     points=[points[day] for day in sorted(points.keys()-conflicts)]
     for old,new in zip(points,points[1:]):
+        if not old.get('source') or (old['source'],old.get('pe_basis'))!=(new.get('source'),new.get('pe_basis')):
+            continue
         # 固定旧 ROE 看 PE，再用新 PE 看 ROE；两项合计等于总变化。
         at_old_roe=new['pe']/old['roe']
         new['pe_change']=number(at_old_roe-old['ratio'])
@@ -369,16 +371,25 @@ def _execute_query(sec,bucket,history=False):
                 raise UpstreamFailure('港股来源暂未取得可核实行情或财报，可查阅港交所披露。')
             raise UpstreamFailure('AKShare 暂未取得财报。历史财报仍可查看。')
         data=json.loads(proc.stdout)
+        if not isinstance(data,dict) or not isinstance(data.get('rows'),list):
+            raise ValueError('invalid financial data response')
         if not data.get('rows') and not (sec.endswith('.HK') and data.get('quote')) and history!='history-only':
             raise UpstreamFailure('上游未返回该公司的可用财报。')
-        if history=='history-only' and (data.get('research',{}).get('history') or {}).get('state')=='upstream_unavailable':
-            raise UpstreamFailure('历史估值来源暂不可用，可稍后重试。')
+        if history=='history-only':
+            research=data.get('research')
+            history_result=research.get('history') if isinstance(research,dict) else None
+            if not isinstance(history_result,dict):
+                raise ValueError('invalid historical data response')
+            if history_result.get('state')=='upstream_unavailable':
+                raise UpstreamFailure('历史估值来源暂不可用，可稍后重试。')
         data['checked_at']=datetime.now(BEIJING).isoformat(timespec='seconds')
         return data
     except subprocess.TimeoutExpired:
         if sec.endswith('.HK'):
             raise UpstreamFailure('港股数据请求超时，可稍后重试或查阅港交所披露。') from None
         raise UpstreamFailure('AKShare 请求超时。历史财报仍可查看。') from None
+    except ValueError:
+        raise UpstreamFailure('上游返回的数据格式不可用，可稍后重试。') from None
     finally:
         SLOTS.release()
 

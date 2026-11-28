@@ -67,7 +67,7 @@ python -B build_demo.py
 python -B -m unittest discover -v
 ```
 
-`build_demo.py` 使用确定性的虚构财务原值生成快照和单文件演示。目录内的 SHA-256 清单记录打包文件。当前版本为 **v2.38.32**。项目自有代码按 [MIT](LICENSE) 发布。第三方来源、公告及数据沿用各自的权利和使用条件。勘误与权利问题可通过 [Issues](https://github.com/guangzhouchen887-hash/caitou-open/issues) 反馈。详见 [发布核对](PUBLIC_RELEASE.md)。
+`build_demo.py` 使用确定性的虚构财务原值生成快照和单文件演示。目录内的 SHA-256 清单记录打包文件。当前版本为 **v2.38.33**。项目自有代码按 [MIT](LICENSE) 发布。第三方来源、公告及数据沿用各自的权利和使用条件。勘误与权利问题可通过 [Issues](https://github.com/guangzhouchen887-hash/caitou-open/issues) 反馈。详见 [发布核对](PUBLIC_RELEASE.md)。
 
 ### 研究与筛选
 

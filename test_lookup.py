@@ -2,6 +2,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent / 'program'))
@@ -32,6 +33,16 @@ class PublicLookupTests(unittest.TestCase):
             self.assertEqual(fetch.call_count,1)
             now[0]+=300
             self.assertEqual(query('000333.SZ',6),{'ok':True})
+
+    def test_malformed_worker_payload_is_a_retryable_upstream_failure(self):
+        from simple_data import UpstreamFailure, _execute_query
+        for mode, stdout in [(False,'not json'),(False,'[]'),(False,'{"rows": "wrong"}'),
+                             ('history-only','{"rows": [], "research": {"history": []}}')]:
+            with (self.subTest(mode=mode, stdout=stdout),
+                  patch('simple_data.charge'),
+                  patch('simple_data.subprocess.run',return_value=SimpleNamespace(returncode=0,stdout=stdout))):
+                with self.assertRaisesRegex(UpstreamFailure,'数据格式不可用'):
+                    _execute_query('000333.SZ',123,mode)
     def test_history_rejects_future_wrong_basis_and_conflicting_quote_dates(self):
         from simple_data import ratio_history
         valid=dict(quote_date='2026-05-08',report_date='2025-12-31',available_at='2026-04-20',pe=20,roe=20,source='fixture',pe_basis='TTM')

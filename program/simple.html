@@ -375,7 +375,7 @@ function showHongKongOverview(quote,report,data){
  const reportBasis=[report?.period,report?.report_type,report?.source].filter(Boolean).join(' · ');
  const entries=[
   ['行情股价',numeric(quote?.price)?metric(quote.price)+' '+(quote.currency||'币种未核验'):'—',
-   numeric(quote?.price)?[shortTime(quote.time),quote.source].filter(Boolean).join(' · '):data?.quote_reason||'暂未取得可核验的港股行情。'],
+   numeric(quote?.price)?[quote.stale?'旧报价':null,shortTime(quote.time),quote.source].filter(Boolean).join(' · '):data?.quote_reason||'暂未取得可核验的港股行情。'],
   ['最新财报',report?.period||'—',report?[report.report_type,report.currency||'币种未核验',report.source].filter(Boolean).join(' · '):data?.reports_reason||'暂未取得可用财报。'],
   ['披露 ROE',numeric(report?.roe)?metric(report.roe)+'%':'—',reportBasis],
   ['资产负债率',numeric(report?.debt)?metric(report.debt)+'%':'—',reportBasis]
@@ -504,8 +504,9 @@ function safeSource(raw,label){
  return null;
 }
 function renderFinancials(target,snapshot,main){
- const items=main?.rows||snapshot.reports||[], live=main?.research, research=live||snapshot.demo_research||snapshot.research||{};
- const owner=main?.source||snapshot.report_source;
+ const hasFetchedReports=Boolean(main?.rows?.length);
+ const items=hasFetchedReports?main.rows:snapshot.reports||[], live=main?.research, research=live||snapshot.demo_research||snapshot.research||{};
+ const owner=hasFetchedReports?main.source:snapshot.report_source;
  const hk=isHongKong(snapshot.code), hkQuote=main?.quote||snapshot.quote;
  const latest=hk?[...items].sort((left,right)=>String(right.period||'').localeCompare(String(left.period||'')))[0]:null;
  const overview=hk?showHongKongOverview(hkQuote,latest,main):showOverview(research,snapshot);
@@ -543,7 +544,7 @@ function renderFinancials(target,snapshot,main){
   el('p','查询时点 '+(main?.checked_at||'—')),el('p','行情时点 '+(hkQuote?.time||research.current?.quote_time||'—'))));
  const original=safeSource(main?.source_url||snapshot.source_url,snapshot.source_link_label||(hk?'港交所披露易':'查看财报原公告'));
  if(original)financial.append(original);
- if(live&&snapshot.reports?.length){
+ if(hasFetchedReports&&snapshot.reports?.length){
   const onlineByPeriod=new Map(items.map(row=>[row.period,row]));
   const changed=snapshot.reports.filter(row=>{
    const fromOnline=onlineByPeriod.get(row.period);
@@ -602,7 +603,8 @@ async function show(code,{name=code, updateLink=true}={}){
  company.scrollIntoView({block:'start'});heading.focus({preventScroll:true});
  const initial=dailyRows.get(code);
  let snapshot={...initial,code,name:displayName}, main=detailsCache.get(code), triedFresh=false, fetchedHistory=false;
- let historical=main?.research?.history||snapshot.research?.history, historyLoading=online&&!hk;
+ const savedHistory=main?.research?.history, archivedHistory=snapshot.research?.history;
+ let historical=savedHistory?.points?.length?savedHistory:archivedHistory||savedHistory, historyLoading=online&&!hk;
  const drivers=el('div');
  if(!hk)blocks.overview.after(drivers);
  function render(){renderFinancials(blocks,snapshot,main);}
@@ -633,7 +635,7 @@ async function show(code,{name=code, updateLink=true}={}){
    main={...data,research:{...data.research,history:historical}};
    detailsCache.set(code,main);render();
    mainStatus.textContent=data.stale?'更新未完成，显示 '+(shortTime(data.checked_at||data.fetched)||'上次')+' 的结果。'+(data.refresh_error||''):
-    hk?[data.rows?.length?'已取得港股财报。':'上游未返回财报原值。',numeric(data.quote?.price)?'已取得行情。':'暂未取得行情。'].join(' '):
+    hk?[data.rows?.length?'已取得港股财报。':'上游未返回财报原值。',data.quote?.stale?'只取得旧报价，请看行情日期。':numeric(data.quote?.price)?'已取得行情。':'暂未取得行情。'].join(' '):
     data.rows?.length?'财报与行情查询已完成。':'上游未返回财报原值。';
    if(!data.stale&&listedCodes.has(code)&&(displayedDaily||applied.exclude_deterioration==='1'))
     void load({quiet:true}).then(()=>{if(id===detailSerial)render();});
@@ -932,7 +934,7 @@ function drawBoard(data){
   else if(coverage.fallback)coverageNote='较新分组尚未达到 '+coverage.required+' 家门槛，显示最近一个达标分组。';
  }
  host.append(el('p',(latest?'各公司最新值按代码排列，表中标注各自日期或财报期。':
-  boardNames[board][1]+(board==='dupont'?'':' 同日内各公司行情时间可能不同。')+' 当前可比较 '+ranking.rows.length+' / '+data.rows.length+' 家'+(anchored?' · '+anchored:'')+'。'+coverageNote)
+  boardNames[board][1]+(board==='dupont'?'':' 按交易日对齐，各公司行情来源和采集时刻可能不同。')+' 当前可比较 '+ranking.rows.length+' / '+data.rows.length+' 家'+(anchored?' · '+anchored:'')+'。'+coverageNote)
   +(industry?' 当前仅展示 '+industry+(latest?'。':'，沿用今日全样本的排序。'):'')+(data.daily_pending?' 数据读取中。':'')));
  const mainRows=latest?ranking.latest_rows:ranking.rows;
  const included=new Set(mainRows.map(row=>row.code));

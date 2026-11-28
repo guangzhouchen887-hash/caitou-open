@@ -154,6 +154,26 @@ class PublicResearchTests(unittest.TestCase):
         result=current_ratio(indicators,quote,date(2025,9,30),{'2024-12-31':{'parent_equity':-10}})
         self.assertIn('净资产非正',result['reason'])
 
+    def test_ttm_report_age_is_evaluated_at_the_quote_date(self):
+        reports = [dict(period=f'{y}-12-31',ann=f'{y+1}-04-03',available_at=f'{y+1}-04-03',roe=20,profit=100)
+                   for y in range(2020,2025)]
+        quote={'day':'2026-02-04','cap':1000}
+        self.assertEqual(current_ratio(reports,quote,date(2026,2,10))['ratio'],.5)
+        self.assertEqual(current_ratio(reports,{**quote,'day':'2026-02-05'},date(2026,2,10))['state'],'missing_inputs')
+        self.assertEqual(current_ratio(reports,quote,date(2026,2,12))['state'],'upstream_unavailable')
+
+    def test_history_skips_conflicting_dates_and_does_not_decompose_across_sources(self):
+        reports = [dict(period=f'{y}-12-31',ann=f'{y+1}-04-03',available_at=f'{y+1}-04-03',roe=20)
+                   for y in range(2020,2025)]
+        quote = dict(date='2025-09-30',value=22,price=12,market_cap=2200,source='东方财富')
+        earlier = {**quote,'date':'2025-09-29','price':None}
+        values = [quote, {**quote,'market_cap':4400}, earlier, {**earlier,'price':12},
+                  dict(date='2025-12-31',value=25,source='百度')]
+        points = historical_ratio(reports,values,date(2026,11,24))['points']
+        self.assertEqual([p['quote_date'] for p in points],['2025-09-29','2025-12-31'])
+        self.assertEqual((points[0]['price'],points[0]['ttm_profit']),(12,100))
+        self.assertNotIn('pe_change',points[1])
+
     def test_overview_uses_all_annual_fields_and_preserves_distinct_revenue(self):
         annual={f'{y}-12-31':dict(roe=i,profit=100,deduct=50) for i,y in enumerate(range(2020,2025),1)}
         cash={period:dict(ocf=80) for period in annual}

@@ -93,7 +93,7 @@ def _number(value):
     return number if math.isfinite(number) else None
 
 
-def parse_quote(body, code):
+def parse_quote(body, code, *, now=None):
     match = re.search(r'v_hk' + code[:5] + r'="([^"]+)"', body)
     if not match:
         return None
@@ -108,10 +108,12 @@ def parse_quote(body, code):
     except ValueError:
         return None
     timestamp = timestamp.replace(tzinfo=timezone(timedelta(hours=8)))
-    if not currency or price is None or price <= 0 or timestamp > datetime.now(timestamp.tzinfo):
+    now = now.astimezone(timestamp.tzinfo) if now is not None else datetime.now(timestamp.tzinfo)
+    if not currency or price is None or price <= 0 or timestamp > now:
         return None
     return {'name': parts[1].strip(), 'price': price, 'currency': currency,
-            'time': timestamp.isoformat(timespec='seconds'), 'source': QUOTE_SOURCE}
+            'time': timestamp.isoformat(timespec='seconds'), 'source': QUOTE_SOURCE,
+            'stale': (now.date() - timestamp.date()).days > 7}
 
 
 def _quote(code):

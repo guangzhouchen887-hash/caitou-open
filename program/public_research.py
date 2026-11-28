@@ -1,7 +1,7 @@
 """免费网页版估值与财报口径。历史、最新、排名各自验证时点。"""
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from statistics import mean, pstdev
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -160,10 +160,12 @@ def recent_operating(rows, day, industry):
 
 
 def current_ratio(indicators, quote, today, balances=None):
+    from simple_data import iso_day
     result = dict(ratio=None, pe=None, roe=None, quote_time=quote.get('time'), quote_day=quote.get('day'),
                   quote_source=quote.get('source'), report_date=None)
     day, cap = quote.get('day'), quote.get('cap')
-    if not day or not cap or cap <= 0 or not 0 <= (today-datetime.fromisoformat(day).date()).days <= 7:
+    quote_day = iso_day(day)
+    if not quote_day or not cap or cap <= 0 or not 0 <= (today-quote_day).days <= 7:
         return {**result, 'reason': '缺少有效市值时点，或行情超过七个自然日', 'state':'upstream_unavailable'}
     reports = known(indicators, day, strict=True)
     period = max(reports, default='')
@@ -175,7 +177,7 @@ def current_ratio(indicators, quote, today, balances=None):
                   roe_years=inputs, market_cap=cap, ttm_profit=profit)
     if visible and visible != period:
         return {**result,'reason':'最新已披露财报的当时版本未收录','state':'history_unavailable'}
-    if not period or (today-datetime.fromisoformat(period).date()).days > 400 or profit is None:
+    if not period or (quote_day-date.fromisoformat(period)).days > 400 or profit is None:
         return {**result,'reason':'缺少时效有效的TTM归母利润或拼接字段','state':'missing_inputs'}
     equity = (balances or {}).get(period, {}).get('parent_equity')
     annual_equities = [(balances or {}).get(row['period'],{}).get('parent_equity') for row in inputs]
@@ -230,9 +232,14 @@ def historical_ratio(indicators, values, today):
         quote_day = iso_day(day)
         if not quote_day or quote_day.weekday()>=5 or quote_day > today or pe is None or pe <= 0:
             continue
-        if day in quotes and quotes[day]['value'] != pe:
+        quote = dict(value=pe, price=number(item.get('price')), market_cap=number(item.get('market_cap')),
+                     source=item.get('source') or '百度股市通历史TTM PE')
+        previous = quotes.get(day, {})
+        if any(value is not None and previous.get(field) is not None and value != previous[field]
+               for field, value in quote.items()):
             conflict.add(day)
-        quotes[day] = {**item, 'value':pe}
+        quotes[day] = {field: value if value is not None else previous.get(field)
+                       for field, value in quote.items()}
     latest_by_month = {}
     for day in sorted(quotes.keys()-conflict):
         if day[5:7] in ('03','06','09','12'):
@@ -250,14 +257,17 @@ def historical_ratio(indicators, values, today):
         visible = last_announced(indicators, day)
         point = dict(quote_date=day,report_date=max(reports,default=None),latest_visible_report_date=visible,
                      pe_report_date=None,pe=pe,roe=roe,roe_years=inputs,
-                     pe_source=quote.get('source','百度股市通历史TTM PE'),ratio=pe/roe if roe is not None and roe >= MIN_ROE_PERCENT else None)
-        cap=number(quote.get('market_cap'))
+                    pe_source=quote['source'],ratio=pe/roe if roe is not None and roe >= MIN_ROE_PERCENT else None)
+        if quote['price'] is not None and quote['price'] > 0:
+            point['price'] = quote['price']
+        cap=quote['market_cap']
         if cap is not None and cap>0:
-            point.update(price=number(quote.get('price')),market_cap=cap,ttm_profit=cap/pe,
+            point.update(market_cap=cap,ttm_profit=cap/pe,
                          profit_basis='估算：历史总市值 ÷ 同源 TTM PE')
         if point['ratio'] is None:
             point['reason']='历史未收录完整可用的五年ROE' if roe is None else '五年加权ROE算术均值非正或低于0.1%'
-        if points and points[-1]['ratio'] is not None and point['ratio'] is not None:
+        if (points and points[-1]['ratio'] is not None and point['ratio'] is not None
+                and points[-1]['pe_source'] == point['pe_source']):
             previous = points[-1]
             point.update(pe_change=(pe-previous['pe'])/previous['roe'],
                          roe_change=pe/roe-pe/previous['roe'])
@@ -617,7 +627,7 @@ def fetch_analysis(sec, history=False, overview=False):
     balances_at_quote=safe(lambda:known(balance,magic_day,strict=True),{})
     ratio = current_ratio(indicators,quote,today,balances_at_quote)
     magic_period = ratio.get('report_date')
-    if not magic_period or (today-datetime.fromisoformat(magic_period).date()).days>400:
+    if not magic_period or (date.fromisoformat(magic_day)-date.fromisoformat(magic_period)).days>400:
         magic_period = None
     research={'current':ratio,'dual_roe':dual_roe_diagnosis(ratio,balances_at_quote),
               'industry':quote.get('industry'),'recent_operating':recent_operating(indicators,day,quote.get('industry')),

@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import sys
 import unittest
-from datetime import date
+from datetime import date, datetime
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'program'))
@@ -68,6 +68,14 @@ class HongKongResearchTests(unittest.TestCase):
             self.assertIsNone(result['currency'])
             self.assertIsNone(result['profit'])
         self.assertEqual(hk.parse_reports([row, {**row, 'ROE_AVG': 50}], [meta], '00700.HK', today), [])
+
+    def test_old_quotes_are_preserved_as_stale_with_the_original_time(self):
+        def quote_at(day):
+            now=datetime.fromisoformat(f'2025-12-{day:02}T17:00:00+08:00')
+            return hk.parse_quote(quote_body(),'00700.HK',now=now)
+        self.assertFalse(quote_at(2)['stale'])
+        self.assertTrue(quote_at(3)['stale'])
+        self.assertEqual(quote_at(3)['time'],'2025-11-25T16:08:10+08:00')
 
     def test_hk_routes_keep_search_and_cache_separate_from_a_share_ranking(self):
         with patch.object(simple_data, 'snapshot_metadata', return_value={}), patch.dict(os.environ, {'CAITOU_AKSHARE':'1'}):
