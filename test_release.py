@@ -66,6 +66,8 @@ class ReleaseTests(unittest.TestCase):
                         self.assertIn('菜投虚构 TTM PE',demo)
                         self.assertIn(hosted.VERSION_LABEL,demo)
                         self.assertIn('各公司最新数据',demo)
+                        self.assertIn('function firstLookRoe',demo)
+                        self.assertIn('下一步查什么',demo)
                     with opener.open(url+'/api/history_list',timeout=3) as response:
                         self.assertEqual(len(json.load(response)['rows']),20)
                         self.assertIsNone(response.headers.get('Set-Cookie'))
