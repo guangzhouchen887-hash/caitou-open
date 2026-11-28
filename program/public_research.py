@@ -192,6 +192,36 @@ def current_ratio(indicators, quote, today, balances=None):
     return {**result,'ratio':result['pe']/roe,'reason':'','state':'ok'}
 
 
+def dual_roe_diagnosis(current, balances):
+    """Use two disclosed parent-equity endpoints for an approximate TTM ROE."""
+    if current.get('state') != 'ok':
+        return {'state':'review','reason':current.get('reason') or '暂缺可比的 TTM PE 或五年 ROE'}
+    closing = current['report_date']
+    opening = f'{int(closing[:4])-1}{closing[4:]}'
+    first, last = (balances.get(period,{}) for period in (opening,closing))
+    first_equity, last_equity = (item.get('parent_equity') for item in (first,last))
+    result=dict(state='review',opening_period=opening,closing_period=closing,quote_day=current['quote_day'],
+                quote_source=current.get('quote_source'),
+                opening_equity=first_equity,closing_equity=last_equity,ttm_profit=current['ttm_profit'],
+                pe=current['pe'],historical_roe=current['roe'],historical_ratio=current['ratio'],
+                sources=[dict(period=period,ann=r.get('ann'),available_at=r.get('available_at'),source=r.get('source'))
+                         for period,r in ((opening,first),(closing,last))])
+    if not all(finite_number(value) for value in (first_equity,last_equity)):
+        return {**result,'reason':'缺少与 TTM 利润对应的期初或期末归母净资产'}
+    if not first.get('source') or first.get('source')!=last.get('source'):
+        return {**result,'reason':'两个净资产端点的来源不能确认一致'}
+    if min(first_equity,last_equity)<=0:
+        return {**result,'state':'not_applicable','reason':'期初或期末归母净资产非正'}
+    ttm_roe=100*current['ttm_profit']/mean((first_equity,last_equity))
+    if not finite_number(ttm_roe) or ttm_roe<MIN_ROE_PERCENT:
+        return {**result,'state':'not_applicable','reason':'TTM ROE 非正、过小或无法计算'}
+    window=[r['roe'] for r in current['roe_years']]
+    return {**result,'state':'ok','ttm_roe':ttm_roe,'ttm_ratio':current['pe']/ttm_roe,
+            'relative':current['roe']/ttm_roe,
+            'below_ttm':sum(value<ttm_roe for value in window),'annual_count':len(window),
+            'roe_min':min(window),'roe_max':max(window)}
+
+
 def historical_ratio(indicators, values, today):
     from simple_data import iso_day, number
     quotes, conflict = {}, set()
@@ -552,6 +582,10 @@ def fetch_analysis(sec, history=False, overview=False):
     latest = periods[0]
     year = int(latest[:4])
     ttm = [latest] if latest.endswith('-12-31') else [latest,f'{year-1}-12-31',str(year-1)+latest[4:]]
+    oldest_quote=(today-timedelta(days=7)).isoformat()
+    older_period=max((row['period'] for row in indicators if row['available_at']<oldest_quote),default=latest)
+    equity_periods=set(period for period in periods if period>=older_period)
+    equity_periods.update(f'{int(period[:4])-1}{period[4:]}' for period in tuple(equity_periods))
 
     def safe(func, default):
         try:
@@ -562,7 +596,7 @@ def fetch_analysis(sec, history=False, overview=False):
 
     with ThreadPoolExecutor(max_workers=5) as pool:
         quote_job = pool.submit(safe,lambda:market_quote(sec,today),{})
-        balance_job = pool.submit(safe,lambda:statements(sec,'zcfzb',[latest,*annual]),[])
+        balance_job = pool.submit(safe,lambda:statements(sec,'zcfzb',[*sorted(equity_periods,reverse=True),*annual]),[])
         income_job = pool.submit(safe,lambda:statements(sec,'lrb',[*ttm,*(annual[:5] if history or overview else annual[:1])]),[])
         historical_job = pool.submit(safe,lambda:fetch_history_values(sec),None) if history else None
         cash_job = pool.submit(safe,lambda:statements(sec,'xjllb',annual[:5]),[]) if history or overview else None
@@ -585,7 +619,8 @@ def fetch_analysis(sec, history=False, overview=False):
     magic_period = ratio.get('report_date')
     if not magic_period or (today-datetime.fromisoformat(magic_period).date()).days>400:
         magic_period = None
-    research={'current':ratio,'industry':quote.get('industry'),'recent_operating':recent_operating(indicators,day,quote.get('industry')),
+    research={'current':ratio,'dual_roe':dual_roe_diagnosis(ratio,balances_at_quote),
+              'industry':quote.get('industry'),'recent_operating':recent_operating(indicators,day,quote.get('industry')),
               'dupont':dupont_reports(balances_now,income_now,current,quote.get('industry')),
               'magic':public_magic(quote,balances_at_quote,safe(lambda:known(income,magic_day,strict=True),{}),magic_period),
               'history':None}

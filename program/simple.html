@@ -413,6 +413,37 @@ function showOverview(research,fallback={}){
  if(asOf.length)box.append(el('p',asOf.join(' · ')));
  return box;
 }
+function showRoeDiagnosis(value,signal,code,industry,loading=false){
+ const box=el('section');box.className='metric-card';
+ box.append(el('h3','双 ROE 市赚率诊断'));
+ if(value?.state!=='ok'){
+  box.append(el('p',value?.reason||(loading?'正在取得同一报告口径的 TTM 利润与净资产。':'当前档案未收录完整的 TTM ROE。')));
+  return box;
+ }
+ const relative=value.relative;
+ const headline=relative<.85?'当期 ROE 高于五年均值，检查高盈利能否持续。':
+  relative>1.45?'当期 ROE 明显低于五年均值，优先复核盈利。':
+  relative>1.20?'当期 ROE 低于五年均值，查看利润与周转变化。':'当期 ROE 与五年均值接近，结合估值和业务变化判断。';
+ box.append(el('strong',headline+(signal?.state==='severe'?' 最新单季扣非大幅下降。':'')),
+  scrollTable(['TTM ROE 口径市赚率','五年 ROE 口径市赚率','两者比值'],
+   [[metric(value.ttm_ratio),metric(value.historical_ratio),metric(relative)]]),
+  el('p','TTM ROE '+metric(value.ttm_roe)+'% · 五年 ROE 均值 '+metric(value.historical_roe)+'% · 五个年度区间 '+metric(value.roe_min)+'%–'+metric(value.roe_max)+'%，其中 '+value.below_ttm+' 年低于当期水平。'));
+ const board=displayedDaily?.boards?.ratio;
+ const peers=industry&&value.quote_source&&board?.group===value.quote_day ? board.rows.filter(r=>r.code!==code&&
+  r.observation?.quote_source===value.quote_source&&
+  (dailyRows.get(r.code)?.industry||dailyRows.get(r.code)?.research?.industry)===industry&&numeric(r.value)):[];
+ if(peers.length>=5){
+  const percentile=peers.reduce((n,p)=>n+(p.value<value.historical_ratio?1:p.value===value.historical_ratio ? .5 : 0),0)/peers.length*100;
+  box.append(el('p','同行市赚率分位 '+Math.round(percentile)+'%（数值越高表示在此样本中倍数越高） · '+value.quote_day+' · 当前公开同日样本 '+peers.length+' 家同行。'));
+ }else box.append(el('small','当前公开样本 · 同日同口径同行 '+peers.length+' 家，至少 5 家才显示分位。'));
+ box.append(disclosure('查看 ROE 公式和原值',
+  el('p','两项市赚率使用同一 TTM PE '+metric(value.pe)+'；只更换 ROE 分母。比值等于五年平均 ROE ÷ TTM ROE。'),
+  el('p','TTM ROE 为 TTM 归母利润 ÷ 期初与期末归母净资产的算术平均。属于估算，与年报披露的加权 ROE 口径不同。观察线 0.85、1.20、1.45 用于提示偏离。'),
+  el('p','行情日 '+value.quote_day+' · TTM 归母利润 '+amount(value.ttm_profit)+' 亿元'),
+  scrollTable(['端点','归母净资产（亿元）','公告日','版本可用日','来源'],value.sources.map((p,i)=>
+   [p.period,amount(i?value.closing_equity:value.opening_equity),p.ann,p.available_at,p.source]))));
+ return box;
+}
 function showOperatingCheck(signal){
  const box=el('aside');box.className='operating-alert';
  const label={severe:'单季扣非利润大幅下降',normal:'未触发单季扣非下降标签',not_applicable:'单季扣非下降规则不适用'}[signal.state]||'单季扣非利润待复核';
@@ -451,6 +482,8 @@ function renderFinancials(target,snapshot,main){
  const hk=isHongKong(snapshot.code), hkQuote=main?.quote||snapshot.quote;
  const latest=hk?[...items].sort((left,right)=>String(right.period||'').localeCompare(String(left.period||'')))[0]:null;
  const overview=hk?showHongKongOverview(hkQuote,latest,main):showOverview(research,snapshot);
+ const diagnosticIndustry=main?.industry||research.industry||snapshot.industry;
+ if(!hk)overview.prepend(showRoeDiagnosis(research.dual_roe,research.recent_operating,snapshot.code,diagnosticIndustry,!main&&online));
  if(research.recent_operating&&!hk)overview.append(showOperatingCheck(research.recent_operating));
  if(main)overview.append(el('small',[
   shortTime(main.checked_at||main.fetched,'查询'),
@@ -569,7 +602,8 @@ async function show(code,{name=code, updateLink=true}={}){
    mainStatus.textContent=data.stale?'更新未完成，显示 '+(shortTime(data.checked_at||data.fetched)||'上次')+' 的结果。'+(data.refresh_error||''):
     hk?[data.rows?.length?'已取得港股财报。':'上游未返回财报原值。',numeric(data.quote?.price)?'已取得行情。':'暂未取得行情。'].join(' '):
     data.rows?.length?'财报与行情查询已完成。':'上游未返回财报原值。';
-   if(!data.stale&&listedCodes.has(code)&&(displayedDaily||applied.exclude_deterioration==='1'))void load({quiet:true});
+   if(!data.stale&&listedCodes.has(code)&&(displayedDaily||applied.exclude_deterioration==='1'))
+    void load({quiet:true}).then(()=>{if(id===detailSerial)render();});
   }catch(e){if(id===detailSerial)mainStatus.textContent='更新未完成，保留可用结果。'+e.message;}
   finally{refresh.disabled=false;}
  }

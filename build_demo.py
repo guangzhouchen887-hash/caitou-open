@@ -7,7 +7,7 @@ from statistics import pstdev
 from urllib.parse import quote
 
 from hosted import PROGRAM, configure, render_page
-from public_research import current_ratio, dupont_reports, historical_ratio, public_magic
+from public_research import current_ratio, dual_roe_diagnosis, dupont_reports, historical_ratio, public_magic
 import simple_data
 
 ROOT = PROGRAM.parent
@@ -44,7 +44,7 @@ def demonstration():
             reports[period]=dict(**base,roe=roe,profit=profit,deduct=profit*.95,revenue=revenue,
                 revenue_label='虚构营业总收入',ocf=profit*(.95+index%7*.055),
                 assets=asset,equity=equity,net_margin=100*net/revenue)
-            balances[period]=dict(**base,assets=asset,equity=equity,cash=.1*asset,minority=.03*equity,
+            balances[period]=dict(**base,assets=asset,equity=equity,parent_equity=.97*equity,cash=.1*asset,minority=.03*equity,
                 current_assets=.46*asset,current_liabilities=.25*asset,fixed=.16*asset,
                 SHORT_LOAN=.06*asset,LONG_LOAN=.1*asset,preferred=0)
             income[period]=dict(**base,profit=profit,net=net,revenue=revenue,ebit=net*1.28)
@@ -52,7 +52,7 @@ def demonstration():
         latest=reports[period]
         latest_quote=dict(day=DAY.isoformat(),time=f'{DAY.isoformat()}T15:00:00+08:00',
             source='虚构行情',industry='演示制造',cap=latest['profit']*(10+index%11))
-        current=current_ratio(list(reports.values()),latest_quote,DAY)
+        current=current_ratio(list(reports.values()),latest_quote,DAY,balances)
         history=historical_ratio(list(reports.values()),[
             {'date':day,'value':12+index%10+offset*((index%4)-1)}
             for offset,day in enumerate(('2024-06-28','2024-09-30','2024-12-31','2025-03-31',
@@ -64,7 +64,7 @@ def demonstration():
                     cash=sum(r['ocf'] for r in window)/sum(r['profit'] for r in window),positive=5)
         overview={k:dict(value=v,period=period if k in ('ratio','debt') else '2021–2025',
                          source=SOURCE,state='available',reason='') for k,v in values.items()}
-        detail=dict(current=current,history=history,dupont=dupont_reports(balances,income,reports),
+        detail=dict(current=current,dual_roe=dual_roe_diagnosis(current,balances),history=history,dupont=dupont_reports(balances,income,reports),
                     overview=overview,annual=window,industry='虚构行业',
                     magic=public_magic(latest_quote,balances,income,period))
         rows.append(dict(code=code,name='示例·'+name,report_date=period,reports=list(reversed(list(reports.values()))),

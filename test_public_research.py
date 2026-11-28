@@ -5,11 +5,23 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent/'program'))
-from public_research import (current_ratio, dupont_reports, historical_ratio, public_magic,
+from public_research import (current_ratio, dual_roe_diagnosis, dupont_reports, historical_ratio, public_magic,
                              rank_daily, recent_operating, research_overview, with_revenue)
 
 
 class PublicResearchTests(unittest.TestCase):
+    def test_dual_roe_uses_exact_parent_equity_endpoints_and_shared_pe(self):
+        current=dict(state='ok',report_date='2026-09-30',quote_day='2026-11-20',
+                     ttm_profit=20,pe=10,roe=10,ratio=1,roe_years=[dict(roe=x) for x in (8,9,10,11,12)])
+        balances={'2025-09-30':dict(parent_equity=80,source='test'),
+                  '2026-09-30':dict(parent_equity=120,source='test')}
+        result=dual_roe_diagnosis(current,balances)
+        self.assertEqual((result['ttm_roe'],result['ttm_ratio'],result['relative'],result['below_ttm']),
+                         (20,.5,.5,5))
+        self.assertEqual(dual_roe_diagnosis(current,{'2026-09-30':balances['2026-09-30']})['state'],'review')
+        balances['2025-09-30']['parent_equity']=0
+        self.assertEqual(dual_roe_diagnosis(current,balances)['state'],'not_applicable')
+
     @staticmethod
     def operating_row(period, available, value, source='公开财报测试源'):
         return dict(period=period,ann=available,available_at=available,deduct=value,source=source)

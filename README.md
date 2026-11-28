@@ -10,7 +10,7 @@
 
 [![菜投离线演示首页](docs/preview.png)](index.html)
 
-首页的「研究回测」比较同一历史入场池的三种退出方式。个股详情用同一来源的历史记录拆解股价、市值、TTM 利润和 ROE 的变化，缺项会标明。
+个股先给双 ROE 市赚率诊断和同日公开同行样本。首页的「研究回测」比较同一历史入场池的三种退出方式。个股详情用同一来源的历史记录拆解股价、市值、TTM 利润和 ROE 的变化，缺项会标明。
 
 ## 30 秒体验
 
@@ -67,7 +67,7 @@ python -B build_demo.py
 python -B -m unittest discover -v
 ```
 
-`build_demo.py` 使用确定性的虚构财务原值生成快照和单文件演示。目录内的 SHA-256 清单记录打包文件。当前版本为 **v2.38.30**。项目自有代码按 [MIT](LICENSE) 发布。第三方来源、公告及数据沿用各自的权利和使用条件。勘误与权利问题可通过 [Issues](https://github.com/guangzhouchen887-hash/caitou-open/issues) 反馈。详见 [发布核对](PUBLIC_RELEASE.md)。
+`build_demo.py` 使用确定性的虚构财务原值生成快照和单文件演示。目录内的 SHA-256 清单记录打包文件。当前版本为 **v2.38.31**。项目自有代码按 [MIT](LICENSE) 发布。第三方来源、公告及数据沿用各自的权利和使用条件。勘误与权利问题可通过 [Issues](https://github.com/guangzhouchen887-hash/caitou-open/issues) 反馈。详见 [发布核对](PUBLIC_RELEASE.md)。
 
 ### 研究与筛选
 
