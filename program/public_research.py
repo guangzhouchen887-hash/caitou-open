@@ -200,9 +200,9 @@ def historical_ratio(indicators, values, today):
         quote_day = iso_day(day)
         if not quote_day or quote_day.weekday()>=5 or quote_day > today or pe is None or pe <= 0:
             continue
-        if day in quotes and quotes[day] != pe:
+        if day in quotes and quotes[day]['value'] != pe:
             conflict.add(day)
-        quotes[day] = pe
+        quotes[day] = {**item, 'value':pe}
     latest_by_month = {}
     for day in sorted(quotes.keys()-conflict):
         if day[5:7] in ('03','06','09','12'):
@@ -213,13 +213,18 @@ def historical_ratio(indicators, values, today):
             reports = known(indicators, day, strict=True)
         except ReportConflict:
             reports = {}
-        pe = quotes[day]
+        quote = quotes[day]
+        pe = quote['value']
         inputs = annual_roe_inputs(reports, day, last_announced(indicators, day, annual=True))
         roe = mean(row['roe'] for row in inputs) if inputs and all(row['roe'] is not None for row in inputs) else None
         visible = last_announced(indicators, day)
         point = dict(quote_date=day,report_date=max(reports,default=None),latest_visible_report_date=visible,
                      pe_report_date=None,pe=pe,roe=roe,roe_years=inputs,
-                     pe_source='百度股市通历史TTM PE',ratio=pe/roe if roe is not None and roe >= MIN_ROE_PERCENT else None)
+                     pe_source=quote.get('source','百度股市通历史TTM PE'),ratio=pe/roe if roe is not None and roe >= MIN_ROE_PERCENT else None)
+        cap=number(quote.get('market_cap'))
+        if cap is not None and cap>0:
+            point.update(price=number(quote.get('price')),market_cap=cap,ttm_profit=cap/pe,
+                         profit_basis='估算：历史总市值 ÷ 同源 TTM PE')
         if point['ratio'] is None:
             point['reason']='历史未收录完整可用的五年ROE' if roe is None else '五年加权ROE算术均值非正或低于0.1%'
         if points and points[-1]['ratio'] is not None and point['ratio'] is not None:
@@ -227,8 +232,8 @@ def historical_ratio(indicators, values, today):
             point.update(pe_change=(pe-previous['pe'])/previous['roe'],
                          roe_change=pe/roe-pe/previous['roe'])
         points.append(point)
-    return {'points':points,'source':'AKShare · 百度股市通历史TTM PE',
-            'note':'每个季度末月份取来源最后一个有记录的工作日。ROE使用行情日前可核对的年度财报版本。已披露财报期只用于说明当时能看到什么，百度股市通未提供历史PE对应的具体利润财报期。'}
+    return {'points':points,'source':points[-1]['pe_source'] if points else '',
+            'note':'每个季度末月份取来源最后一个有记录的工作日。ROE使用行情日前可核对的年度财报版本。已披露财报期仅说明当时可见范围；历史PE来源未提供对应利润的具体财报期。'}
 
 
 def public_magic(quote, balances, income, period):
@@ -491,6 +496,27 @@ def fetch_indicators(sec):
 
 
 def fetch_history_values(sec):
+    # Keep price, market cap and PE paired to the same provider and trading date.
+    try:
+        rows=[]
+        for page in range(1,4):
+            response=json.loads(read_public('https://datacenter-web.eastmoney.com/api/data/v1/get',{
+                'reportName':'RPT_VALUEANALYSIS_DET','columns':'SECUCODE,TRADE_DATE,CLOSE_PRICE,TOTAL_MARKET_CAP,PE_TTM',
+                'filter':f'(SECUCODE="{sec}")','pageSize':500,'pageNumber':page,
+                'sortColumns':'TRADE_DATE','sortTypes':-1,'source':'WEB','client':'WEB'}))
+            result=response.get('result') or {}
+            part=result.get('data') or []
+            if not part:
+                break
+            rows.extend(dict(date=str(r['TRADE_DATE'])[:10],value=r['PE_TTM'],price=r.get('CLOSE_PRICE'),
+                             market_cap=r.get('TOTAL_MARKET_CAP'),source='东方财富历史TTM PE')
+                        for r in part if r.get('SECUCODE')==sec)
+            if page>=int(result.get('pages') or 1):
+                break
+        if any(row['value'] is not None for row in rows):
+            return rows
+    except (OSError,ValueError,TypeError,KeyError):
+        pass
     import akshare as ak
     return ak.stock_zh_valuation_baidu(symbol=sec[:6],indicator='市盈率(TTM)',period='近五年').to_dict('records')
 

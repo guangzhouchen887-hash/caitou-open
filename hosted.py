@@ -27,6 +27,8 @@ def configure():
 
 def render_page(standalone=False):
     return (PROGRAM/'simple.html').read_text('utf-8').replace('__VERSION_LABEL__','公开研究版 '+VERSION_LABEL).replace(
+        '__PR_CHANGE_JS__',(PROGRAM/'pr_change.js').read_text('utf-8')).replace(
+        '__PR_BACKTEST__',(PROGRAM/'research_backtest.html').read_text('utf-8')).replace(
         '__WORKSPACE_NOTICE__','演示模式使用虚构数据。可选联网模式由服务器向上游提交股票代码。').replace(
         '__ENTRY_LINK__','' if standalone else '<p><a href="/demo">打开完整离线演示</a></p>')
 

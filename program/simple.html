@@ -18,6 +18,7 @@ button[aria-pressed="true"]{border-color:#32784e;background:#e7f3e9;color:#174d3
  <p id="demoBanner" hidden><strong>离线演示 · 全部数据为虚构示例</strong>。可以切换三榜，或搜索「青禾制造」看完整详情。</p>
 __ENTRY_LINK__
 </header>
+__PR_BACKTEST__
 <section aria-labelledby="list-title">
 <form id="filters">
  <div class="search-row"><select id="searchMarket" aria-label="按名称查询的市场"><option value="">A 股</option><option value="HK">港股（含 H 股）</option></select><input id="q" aria-label="股票代码或公司名称" placeholder="公司名称或股票代码（如 00700.HK）" maxlength="80" autocomplete="off">
@@ -536,8 +537,21 @@ async function show(code,{name=code, updateLink=true}={}){
  const initial=dailyRows.get(code);
  let snapshot={...initial,code,name:displayName}, main=detailsCache.get(code), triedFresh=false, fetchedHistory=false;
  let historical=main?.research?.history||snapshot.research?.history, historyLoading=online&&!hk;
+ const drivers=el('div');
+ if(!hk)blocks.overview.after(drivers);
  function render(){renderFinancials(blocks,snapshot,main);}
- function renderHistory(){if(!hk)blocks.valuation.replaceChildren(showRatioHistory(historical,historyLoading));}
+ function renderHistory(){
+  if(hk)return;
+  blocks.valuation.replaceChildren(showRatioHistory(historical,historyLoading));
+  const points=(historical?.points||[]).map(p=>({day:p.quote_date,ratio:p.ratio,pe:p.pe,roe:p.roe,
+   price:p.price,cap:p.market_cap,profit:p.ttm_profit,profitBasis:p.profit_basis,basis:p.pe_source}));
+  drivers.replaceChildren();
+  if(points.length||!historyLoading){
+   const panel=prChangeView(points);
+   if(historical?.demo)panel.append(el('small','虚构演示数据。'));
+   drivers.append(panel);
+  }
+ }
  render();renderHistory();
  const refresh=el('button','重新查询行情与财报');refresh.type='button';
  const refreshHistory=el('button','重试历史估值');refreshHistory.type='button';refreshHistory.hidden=true;
@@ -995,5 +1009,6 @@ window.addEventListener('hashchange',()=>{const code=readPermalink();if(code)voi
 const chinaDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'});
 setInterval(()=>{if(!document.hidden&&!demoMode&&dailyDate&&chinaDate.format(new Date())!==dailyDate)load();},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&dailyPending)load();});
+__PR_CHANGE_JS__
 </script>
 </html>

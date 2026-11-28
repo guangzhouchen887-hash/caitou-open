@@ -123,6 +123,11 @@ class PublicResearchTests(unittest.TestCase):
         self.assertEqual(point['report_date'],'2024-12-31')
         self.assertIsNone(point['pe_report_date'])
         self.assertEqual(point['ratio'],1.1)
+        self.assertNotIn('ttm_profit',point)
+        enriched=historical_ratio(reports,[dict(date='2025-09-30',value=22,price=12,market_cap=2200,
+                                        source='东方财富历史TTM PE')],date(2026,11,24))['points'][0]
+        self.assertEqual((enriched['price'],enriched['ttm_profit']),(12,100))
+        self.assertIn('估算',enriched['profit_basis'])
         self.assertEqual([item['period'] for item in point['roe_years']],[f'{y}-12-31' for y in range(2020,2025)])
         result=current_ratio(reports,{'day':'2025-09-30','cap':1000},date(2025,9,30))
         self.assertIsNone(result['ratio'])
