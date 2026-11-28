@@ -77,4 +77,10 @@ python -B -m unittest discover -v
 
 </details>
 
+## 项目作者与协作
+
+- **项目作者 [@guangzhouchen887-hash](https://github.com/guangzhouchen887-hash)** 负责产品方向、基本面研究框架和实际使用验收。
+- **Codex** 参与主要开发、回归测试、文档与发布。
+- **DeepSeek（DS Harness）** 参与独立代码复核和财务口径交叉检查。
+
 当前程序版本 **v2.38.33**。自有代码按 [MIT 许可](LICENSE) 发布。第三方来源、公告和数据沿用各自的使用条件。菜投用于个人研究与学习，不提供个性化投资建议。 [版本记录](PUBLIC_RELEASE.md) · [问题与勘误](https://github.com/guangzhouchen887-hash/caitou-open/issues)
