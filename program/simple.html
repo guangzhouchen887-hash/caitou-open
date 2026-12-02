@@ -368,8 +368,11 @@ function showRatioHistory(history,loading=false){
    el('p','TTM PE 来源 '+(p.pe_source||history.source||'快照')+' · 对应利润报告期 '+(p.pe_report_date||'来源未披露')),
    ...(p.latest_visible_report_date&&p.report_date&&p.report_date!==p.latest_visible_report_date?
      [el('small','上游保留且当时可用的最新版本报告期 '+p.report_date)] : []),
-   samples.length?scrollTable(['年报期','加权 ROE %','公告日','版本可用日','来源'],samples.map(y=>[y.period,metric(y.roe),y.ann,y.available_at,y.source])):
-    el('p','此历史记录未收录逐年 ROE 原值。'));
+   samples.length?scrollTable(['年报期','加权 ROE %','公告日','版本可用日','供应商更新日','来源'],
+    samples.map(y=>[y.period,metric(y.roe),y.ann,y.available_at,y.provider_updated_at||'—',
+     safeSource(y.source_url,y.source)||y.source])):
+    el('p','此历史记录未收录逐年 ROE 原值。'),
+   ...(p.roe_missing||[]).map(item=>el('p',[item.period,item.reason].filter(Boolean).join(' · '))));
   return [p.quote_date,p.latest_visible_report_date||p.report_date||'—',metric(p.pe),metric(p.roe),metric(p.ratio),p.reason||'—',details];
  });
  const headings=['行情日','当时已知财报期（参考）','TTM PE','五年年报加权 ROE 均值 %','市赚率','说明','复算'];

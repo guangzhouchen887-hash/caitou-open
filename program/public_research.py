@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 
 from capital_ranking import guard_roc, number as finite_number, rank
+from disclosed_roe import disclosed_roe
 from engine import trailing_value
 from lookup import read_public
 from report_selection import ReportConflict
@@ -47,7 +48,8 @@ def normalize(raw, sec, fields):
         if not iso_day(period) or not iso_day(ann) or period > ann:
             continue
         available = max(ann, revised) if iso_day(revised) else ann
-        row = dict(period=period, ann=ann, available_at=available, source=SOURCE)
+        row = dict(period=period, ann=ann, available_at=available, source=SOURCE,
+                   provider_updated_at=revised if iso_day(revised) else None)
         row.update({key: number(item.get(field)) for key, field in fields.items()})
         key = (period, available)
         if key in rows and rows[key] != row:
@@ -225,7 +227,42 @@ def dual_roe_diagnosis(current, balances):
             'roe_min':min(window),'roe_max':max(window)}
 
 
-def historical_ratio(indicators, values, today):
+def historical_roe_inputs(indicators, filings, day):
+    newest = last_announced([*indicators, *filings], day, annual=True)
+    if not newest:
+        return [], [{'period':None,'reason':'未找到行情日前披露的年报'}]
+    latest_year = int(newest[:4])
+    if latest_year < int(day[:4])-2:
+        return [], [{'period':newest,'reason':'最近收录的年报离行情日过远'}]
+    inputs, missing = [], []
+    for year in range(latest_year-4, latest_year+1):
+        period = f'{year}-12-31'
+        official = [row for row in filings if row['period'] == period]
+        vendor = [row for row in indicators if row['period'] == period
+                  and (row.get('ann') or row['available_at']) < day]
+        # Where an original is documented, prefer its independently dated version
+        # over a vendor refresh whose revision history the vendor does not supply.
+        try:
+            candidates = official or vendor
+            current = known(candidates, day, strict=True).get(period)
+            if current and any(row['available_at'] == current['available_at']
+                               and row.get('roe') != current.get('roe') for row in candidates):
+                raise ReportConflict('同一时点有不同 ROE')
+        except ReportConflict:
+            missing.append({'period':period,'reason':'同一版本的原值冲突'})
+            continue
+        if current and current.get('roe') is not None:
+            inputs.append({key:current[key] for key in
+                           ('period','roe','ann','available_at','source','source_url','provider_updated_at') if key in current})
+        else:
+            reason = ('该期财报缺少加权 ROE' if current else
+                      '只有行情日之后更新的供应商记录，缺少当时可核对的版本' if vendor else
+                      '未收录行情日前可核对的年报')
+            missing.append({'period':period,'reason':reason})
+    return inputs, missing
+
+
+def historical_ratio(indicators, values, today, *, filings=()):
     from simple_data import iso_day, number
     quotes, conflict = {}, set()
     for item in values:
@@ -253,11 +290,11 @@ def historical_ratio(indicators, values, today):
             reports = {}
         quote = quotes[day]
         pe = quote['value']
-        inputs = annual_roe_inputs(reports, day, last_announced(indicators, day, annual=True))
-        roe = mean(row['roe'] for row in inputs) if inputs and all(row['roe'] is not None for row in inputs) else None
-        visible = last_announced(indicators, day)
+        inputs, missing = historical_roe_inputs(indicators, filings, day)
+        roe = mean(row['roe'] for row in inputs) if len(inputs) == 5 else None
+        visible = last_announced([*indicators,*filings], day)
         point = dict(quote_date=day,report_date=max(reports,default=None),latest_visible_report_date=visible,
-                     pe_report_date=None,pe=pe,roe=roe,roe_years=inputs,
+                     pe_report_date=None,pe=pe,roe=roe,roe_years=inputs,roe_missing=missing,
                     pe_source=quote['source'],ratio=pe/roe if roe is not None and roe >= MIN_ROE_PERCENT else None)
         if quote['price'] is not None and quote['price'] > 0:
             point['price'] = quote['price']
@@ -266,7 +303,8 @@ def historical_ratio(indicators, values, today):
             point.update(market_cap=cap,ttm_profit=cap/pe,
                          profit_basis='估算：历史总市值 ÷ 同源 TTM PE')
         if point['ratio'] is None:
-            point['reason']='历史未收录完整可用的五年ROE' if roe is None else '五年加权ROE算术均值非正或低于0.1%'
+            point['reason']=(f'五年年报 ROE 已核对 {len(inputs)}/5，缺项详见计算依据'
+                             if roe is None else '五年加权ROE算术均值非正或低于0.1%')
         if (points and points[-1]['ratio'] is not None and point['ratio'] is not None
                 and points[-1]['pe_source'] == point['pe_source']):
             previous = points[-1]
@@ -626,7 +664,11 @@ def fetch_history(sec):
         indicators=pool.submit(fetch_indicators,sec)
         prices=pool.submit(fetch_history_values,sec)
         try:
-            result=historical_ratio(indicators.result(),prices.result(),beijing_day())
+            try:
+                reports=indicators.result()
+            except (OSError,ValueError,TypeError,ImportError):
+                reports=[]
+            result=historical_ratio(reports,prices.result(),beijing_day(),filings=disclosed_roe(sec))
         except (OSError,ValueError,TypeError,KeyError,IndexError):
             result=unavailable_history()
     if not result['points'] and 'reason' not in result:
@@ -691,7 +733,7 @@ def fetch_analysis(sec, history=False, overview=False):
               'history':None}
     if historical_job:
         values=historical_job.result()
-        research['history']=historical_ratio(indicators,values,today) if values is not None else unavailable_history()
+        research['history']=historical_ratio(indicators,values,today,filings=disclosed_roe(sec)) if values is not None else unavailable_history()
     if history or overview:
         cash_now=safe(lambda:known(cash,day,strict=True),{})
         research['overview']=research_overview(current,balances_now,cash_now,ratio,day,last_announced(indicators,day,annual=True))

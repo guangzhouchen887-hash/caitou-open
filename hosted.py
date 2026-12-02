@@ -89,7 +89,9 @@ class Gateway(BaseHTTPRequestHandler):
             if path.path=='/demo':
                 return self.response(200,(PROGRAM.parent/'index.html').read_bytes(),'text/html; charset=utf-8')
             if path.path=='/healthz':
-                return self.response(200,{'ok':True})
+                demo=simple_data.snapshot_metadata().get('demo')
+                mode='demo' if demo else 'live' if os.getenv('CAITOU_AKSHARE')=='1' else 'sample'
+                return self.response(200,{'ok':True,'mode':mode,'version':VERSION_LABEL})
             if path.path=='/api/caitou-logo.svg':
                 return self.response(200,(PROGRAM/'caitou-logo.svg').read_bytes(),'image/svg+xml')
             if path.path=='/api/history_list':

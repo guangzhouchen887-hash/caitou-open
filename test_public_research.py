@@ -11,6 +11,30 @@ from public_research import (current_ratio, dual_roe_diagnosis, dupont_reports, 
 
 
 class PublicResearchTests(unittest.TestCase):
+    def test_midea_uses_original_filings_before_later_vendor_refresh(self):
+        from disclosed_roe import disclosed_roe
+        originals = disclosed_roe('000333.SZ')
+        vendor = [{**row,'available_at':'2026-03-31','roe':99} for row in originals]
+        quote = [{'date':'2025-06-30','value':18}]
+        day = date(2026,12,3)
+        without = historical_ratio(vendor,quote,day)['points'][0]
+        self.assertIsNone(without['ratio'])
+        self.assertEqual(len(without['roe_missing']),5)
+        point = historical_ratio(vendor,quote,day,filings=originals)['points'][0]
+        self.assertAlmostEqual(point['roe'],22.954)
+        self.assertAlmostEqual(point['ratio'],18/22.954)
+        self.assertTrue(all(row['source_url'] for row in point['roe_years']))
+
+    def test_history_uses_a_documented_correction_only_after_its_disclosure_day(self):
+        from disclosed_roe import disclosed_roe
+        originals = disclosed_roe('000333.SZ')
+        correction = {**next(row for row in originals if row['period']=='2024-12-31'),
+                      'available_at':'2025-06-30','roe':19}
+        prices = [{'date':'2025-06-30','value':18},{'date':'2025-09-30','value':18}]
+        before, after = historical_ratio([],prices,date(2026,12,3),filings=[*originals,correction])['points']
+        self.assertEqual(before['roe_years'][-1]['roe'],21.29)
+        self.assertEqual(after['roe_years'][-1]['roe'],19)
+
     def test_statement_fallback_keeps_successful_periods_and_enforces_usable_dates(self):
         periods = [f'{year}-12-31' for year in range(2025, 2019, -1)]
         primary = dict(SECUCODE='000333.SZ', REPORT_DATE=periods[0], NOTICE_DATE='2026-03-25', NETPROFIT=10)
