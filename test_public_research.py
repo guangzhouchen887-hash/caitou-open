@@ -1,15 +1,48 @@
 from datetime import date
+import json
 from pathlib import Path
 import sys
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent/'program'))
-from public_research import (current_ratio, dual_roe_diagnosis, dupont_reports, historical_ratio, public_magic,
-                             rank_daily, recent_operating, research_overview, with_revenue)
+from public_research import (current_ratio, dual_roe_diagnosis, dupont_reports, fetch_indicators, historical_ratio, public_magic,
+                             normalize, rank_daily, recent_operating, research_overview, statements, with_revenue)
 
 
 class PublicResearchTests(unittest.TestCase):
+    def test_statement_fallback_keeps_successful_periods_and_enforces_usable_dates(self):
+        periods = [f'{year}-12-31' for year in range(2025, 2019, -1)]
+        primary = dict(SECUCODE='000333.SZ', REPORT_DATE=periods[0], NOTICE_DATE='2026-03-25', NETPROFIT=10)
+        secondary = dict(SECUCODE='000333.SZ', REPORT_DATE=periods[-1], NOTICE_DATE='2021-03-30',
+                         UPDATE_DATE='2023-05-12', NETPROFIT=20)
+        responses = [json.dumps({'data':[primary]}), OSError('上游超时'), json.dumps({'result':{'data':[
+            {**primary,'NETPROFIT':99}, secondary, {**secondary,'SECUCODE':'000001.SZ'},
+            {**secondary,'REPORT_DATE':periods[1],'NOTICE_DATE':'9999-99-99'},
+        ]}})]
+        with patch('public_research.read_public',side_effect=responses) as request:
+            rows = statements('000333.SZ','lrb',periods)
+        self.assertEqual(rows,[primary,secondary])
+        fallback = request.call_args.args[1]
+        self.assertEqual(fallback['reportName'],'RPT_F10_FINANCE_GINCOME')
+        self.assertNotIn(periods[0],fallback['filter'])
+        self.assertIn(periods[-1],fallback['filter'])
+        self.assertEqual(normalize(rows,'000333.SZ',{'net':'NETPROFIT'})[-1]['available_at'],'2023-05-12')
+
+    def test_statement_fallback_failure_preserves_successful_rows(self):
+        record = dict(SECUCODE='000333.SZ', REPORT_DATE='2025-12-31', NOTICE_DATE='2026-03-25')
+        with patch('public_research.read_public',side_effect=[json.dumps({'data':[record]}), OSError()]):
+            self.assertEqual(statements('000333.SZ','zcfzb',['2025-12-31','2024-12-31']),[record])
+
+    def test_indicator_paging_preserves_first_page_when_second_fails(self):
+        row = dict(SECUCODE='000333.SZ', REPORT_DATE='2025-12-31', NOTICE_DATE='2026-03-31', ROEJQ=20)
+        first = json.dumps({'result':{'pages':2,'data':[row]}})
+        with patch('public_research.read_public',side_effect=[first,OSError()]) as request:
+            records = fetch_indicators('000333.SZ',use_akshare=False)
+        self.assertEqual([(r['period'],r['roe']) for r in records],[('2025-12-31',20)])
+        self.assertEqual([(call.args[1]['pageSize'],call.args[1]['pageNumber'])
+                          for call in request.call_args_list],[(50,1),(50,2)])
+
     def test_dual_roe_uses_exact_parent_equity_endpoints_and_shared_pe(self):
         current=dict(state='ok',report_date='2026-09-30',quote_day='2026-11-20',
                      ttm_profit=20,pe=10,roe=10,ratio=1,roe_years=[dict(roe=x) for x in (8,9,10,11,12)])
@@ -277,7 +310,7 @@ class PublicResearchTests(unittest.TestCase):
         def sample(*args,**kwargs):
             return {'daily_date':today,'online':True,'rows':[{'code':code} for code in codes]}
         with (patch.dict(RESEARCH_CACHE,{},clear=True),patch.dict(RESEARCH_OBSERVATIONS,{},clear=True),
-              patch.dict(DAILY_REPORTS,{'date':today,'rows':{},'pending':False},clear=True),
+              patch.dict(DAILY_REPORTS,{'date':today,'rows':{},'retries':{},'pending':True},clear=True),
               patch('simple_data.list_rows',side_effect=sample)):
             for i,code in enumerate(codes):
                 day=today if i<3 else yesterday
@@ -290,3 +323,29 @@ class PublicResearchTests(unittest.TestCase):
             prior=next(row for row in board['rows'] if row['code']==codes[3])
             self.assertEqual(prior['value'],4)
             self.assertEqual(board['latest_rows'][3]['value'],1234)
+
+class FastFilingTests(unittest.TestCase):
+    def test_basics_can_return_without_quote_or_advanced_statements(self):
+        from unittest.mock import patch
+        from public_research import fetch_filings
+        basic={'period':'2025-09-30','available_at':'2025-10-31','profit':42}
+        with (patch('public_research.fetch_indicators',return_value=[basic]) as indicators,
+              patch('cycle_risk.fetch_rows') as fallback):
+            data=fetch_filings('002027.SZ')
+            self.assertEqual(data['rows'],[basic])
+            self.assertEqual(data['research'],{})
+            indicators.assert_called_once_with('002027.SZ',use_akshare=False)
+            fallback.assert_not_called()
+
+    def test_income_fallback_does_not_fabricate_roe_or_wrong_company(self):
+        from unittest.mock import patch
+        from public_research import fetch_filings
+        row={'SECUCODE':'605099.SH','REPORT_DATE':'2025-09-30','NOTICE_DATE':'2025-10-30',
+             'OPERATE_INCOME':100,'PARENT_NETPROFIT':20}
+        with (patch('public_research.fetch_indicators',return_value=[]),
+              patch('cycle_risk.fetch_rows',return_value=[row,{**row,'SECUCODE':'605117.SH'}])):
+            data=fetch_filings('605099.SH')
+            self.assertEqual(len(data['rows']),1)
+            self.assertEqual(data['rows'][0]['profit'],20)
+            self.assertNotIn('roe',data['rows'][0])
+            self.assertEqual(data['source'],'东方财富合并利润表')

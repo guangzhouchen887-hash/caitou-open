@@ -46,6 +46,15 @@
 
 </details>
 
+### 联网来源与缺项处理
+
+| 数据 | 联网来源与缺项处理 |
+| --- | --- |
+| A 股结构化财报 | 东方财富财务分析接口优先，数据中心仅补缺失的报表期。二者共享数据提供商。原始披露可在[巨潮资讯](https://www.cninfo.com.cn/)或相应交易所核对。 |
+| A 股行情与历史估值 | 现有行情入口使用东方财富，部分实时市值可回退到腾讯行情。历史估值优先使用东方财富历史 TTM PE，可回退至 AKShare 提供的百度估值接口。 |
+| 港股财报 | 保留既有港股查询。披露文件可在[披露易](https://www.hkexnews.hk/index.htm?sc_lang=en)核对。 |
+| 每日样本 | 联网模式下，本轮失败或仅取到旧财报的公司最多再试两次。页面保留可用财报和报告期，服务重启后进程缓存会重新建立。 |
+
 ## 本地运行与部署
 
 **离线浏览**
@@ -83,4 +92,4 @@ python -B -m unittest discover -v
 - **Codex** 参与主要开发、回归测试、文档与发布。
 - **DeepSeek（DS Harness）** 参与独立代码复核和财务口径交叉检查。
 
-当前程序版本 **v2.38.33**。自有代码按 [MIT 许可](LICENSE) 发布。第三方来源、公告和数据沿用各自的使用条件。菜投用于个人研究与学习，不提供个性化投资建议。 [版本记录](PUBLIC_RELEASE.md) · [问题与勘误](https://github.com/guangzhouchen887-hash/caitou-open/issues)
+当前程序版本 **v2.38.40**。自有代码按 [MIT 许可](LICENSE) 发布。第三方来源、公告和数据沿用各自的使用条件。菜投用于个人研究与学习，不提供个性化投资建议。 [版本记录](PUBLIC_RELEASE.md) · [问题与勘误](https://github.com/guangzhouchen887-hash/caitou-open/issues)

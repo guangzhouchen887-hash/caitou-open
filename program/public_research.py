@@ -13,6 +13,7 @@ from report_selection import ReportConflict
 
 BEIJING = timezone(timedelta(hours=8))
 SOURCE = '东方财富'
+STATEMENT_REPORTS = {'zcfzb': 'GBALANCE', 'lrb': 'GINCOME', 'xjllb': 'GCASHFLOW'}
 BALANCE_FIELDS = {
     'assets': 'TOTAL_ASSETS', 'equity': 'TOTAL_EQUITY', 'liabilities': 'TOTAL_LIABILITIES',
     'parent_equity': 'TOTAL_PARENT_EQUITY', 'minority': 'MINORITY_EQUITY',
@@ -510,29 +511,83 @@ def statements(sec, table, dates):
     dates = list(dict.fromkeys(dates))
     base = 'https://emweb.securities.eastmoney.com/PC_HSF10/NewFinanceAnalysis/'
     rows = []
+
+    def usable(items, periods):
+        from simple_data import iso_day
+        return [row for row in items if isinstance(row, dict) and row.get('SECUCODE') == sec
+                and row.get('CURRENCY') in ('CNY', None)
+                and str(row.get('REPORT_DATE') or '')[:10] in periods
+                and iso_day(str(row.get('NOTICE_DATE') or '')[:10])
+                and str(row.get('NOTICE_DATE') or '')[:10] >= str(row.get('REPORT_DATE') or '')[:10]]
+
     for index in range(0,len(dates),5):
         piece = dates[index:index+5]
-        payload = json.loads(read_public(base+table+'AjaxNew', {
-            'companyType':'4','reportDateType':'0','reportType':'1',
-            'code':exchange+code,'dates':','.join(piece)}))
-        rows.extend(row for row in payload.get('data') or [] if str(row.get('REPORT_DATE',''))[:10] in piece)
+        try:
+            payload = json.loads(read_public(base+table+'AjaxNew', {
+                'companyType':'4','reportDateType':'0','reportType':'1',
+                'code':exchange+code,'dates':','.join(piece)}))
+            rows.extend(usable(payload.get('data') or [], piece))
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+    seen = {str(row['REPORT_DATE'])[:10] for row in rows}
+    missing = [period for period in dates if period not in seen]
+    if missing:
+        # Same provider, different endpoint. Keep each reporting period from a single endpoint.
+        period_filter = ','.join(f"'{period}'" for period in missing)
+        try:
+            payload = json.loads(read_public('https://datacenter-web.eastmoney.com/api/data/v1/get', {
+                'reportName':f'RPT_F10_FINANCE_{STATEMENT_REPORTS[table]}','columns':'ALL',
+                'filter':f'(SECUCODE="{sec}")(REPORT_DATE in ({period_filter}))',
+                'pageSize':max(30,len(missing)),'pageNumber':1,
+                'sortColumns':'REPORT_DATE','sortTypes':-1}))
+            rows.extend(usable((payload.get('result') or {}).get('data') or [], missing))
+        except (OSError, ValueError, AttributeError, TypeError):
+            pass
     return rows
 
 
-def fetch_indicators(sec):
+def fetch_indicators(sec, *, use_akshare=True):
     fields='SECUCODE,CURRENCY,REPORT_DATE,NOTICE_DATE,UPDATE_DATE,PARENTNETPROFIT,KCFJCXSYJLR,ROEJQ,TOTALOPERATEREVE'
-    try:
-        response=json.loads(read_public('https://datacenter-web.eastmoney.com/api/data/v1/get',{
-            'reportName':'RPT_F10_FINANCE_MAINFINADATA','columns':fields,'filter':f'(SECUCODE="{sec}")',
-            'pageSize':100,'pageNumber':1,'sortColumns':'REPORT_DATE','sortTypes':-1}))
-        raw=(response.get('result') or {}).get('data') or []
-    except (OSError,ValueError):
-        raw=[]
-    if not raw:
+    raw=[]
+    # The upstream can reject a larger page even when the records are available.
+    for page in (1, 2):
+        try:
+            response=json.loads(read_public('https://datacenter-web.eastmoney.com/api/data/v1/get',{
+                'reportName':'RPT_F10_FINANCE_MAINFINADATA','columns':fields,'filter':f'(SECUCODE="{sec}")',
+                'pageSize':50,'pageNumber':page,'sortColumns':'REPORT_DATE','sortTypes':-1}))
+            result=response.get('result') or {}
+            rows=result.get('data') or []
+            if not isinstance(rows,list) or not rows:
+                break
+            raw.extend(row for row in rows if isinstance(row,dict))
+            if page>=int(result.get('pages') or 1):
+                break
+        except (OSError, ValueError, TypeError, AttributeError):
+            break
+    if not raw and use_akshare:
         import akshare as ak
         raw=ak.stock_financial_analysis_indicator_em(symbol=sec,indicator='按报告期').to_dict('records')
     return normalize(raw,sec,{'profit':'PARENTNETPROFIT','deduct':'KCFJCXSYJLR',
                               'roe':'ROEJQ','revenue':'TOTALOPERATEREVE'})
+
+
+def fetch_filings(sec):
+    from daily_companies import beijing_day
+    from cycle_risk import fetch_rows
+    day=beijing_day().isoformat()
+    indicators=fetch_indicators(sec,use_akshare=False)
+    try:
+        rows=known(indicators,day,strict=True)
+    except ReportConflict:
+        rows={}
+    source='东方财富主要财务指标'
+    if not rows:
+        fields={'revenue':'OPERATE_INCOME','profit':'PARENT_NETPROFIT'}
+        raw=fetch_rows(sec,'GINCOME',tuple(fields.values()))
+        rows=known(normalize(raw,sec,fields),day,strict=True)
+        source='东方财富合并利润表'
+    return {'rows':[rows[period] for period in sorted(rows,reverse=True)[:12]],
+            'research':{},'source':source,'filings_only':True}
 
 
 def fetch_history_values(sec):
@@ -583,19 +638,6 @@ def fetch_analysis(sec, history=False, overview=False):
     from daily_companies import beijing_day
     today = beijing_day()
     day = today.isoformat()
-    indicators=fetch_indicators(sec)
-    current = known(indicators,day,strict=True)
-    periods = sorted(current,reverse=True)
-    if not periods:
-        return {'rows':[],'research':{'recent_operating':recent_operating(indicators,day,None)}}
-    annual = [period for period in periods if period.endswith('-12-31')][:6 if history or overview else 2]
-    latest = periods[0]
-    year = int(latest[:4])
-    ttm = [latest] if latest.endswith('-12-31') else [latest,f'{year-1}-12-31',str(year-1)+latest[4:]]
-    oldest_quote=(today-timedelta(days=7)).isoformat()
-    older_period=max((row['period'] for row in indicators if row['available_at']<oldest_quote),default=latest)
-    equity_periods=set(period for period in periods if period>=older_period)
-    equity_periods.update(f'{int(period[:4])-1}{period[4:]}' for period in tuple(equity_periods))
 
     def safe(func, default):
         try:
@@ -606,6 +648,19 @@ def fetch_analysis(sec, history=False, overview=False):
 
     with ThreadPoolExecutor(max_workers=5) as pool:
         quote_job = pool.submit(safe,lambda:market_quote(sec,today),{})
+        indicators=fetch_indicators(sec)
+        current = known(indicators,day,strict=True)
+        periods = sorted(current,reverse=True)
+        if not periods:
+            return {'rows':[],'research':{'recent_operating':recent_operating(indicators,day,None)}}
+        annual = [period for period in periods if period.endswith('-12-31')][:6 if history or overview else 2]
+        latest = periods[0]
+        year = int(latest[:4])
+        ttm = [latest] if latest.endswith('-12-31') else [latest,f'{year-1}-12-31',str(year-1)+latest[4:]]
+        oldest_quote=(today-timedelta(days=7)).isoformat()
+        older_period=max((row['period'] for row in indicators if row['available_at']<oldest_quote),default=latest)
+        equity_periods=set(period for period in periods if period>=older_period)
+        equity_periods.update(f'{int(period[:4])-1}{period[4:]}' for period in tuple(equity_periods))
         balance_job = pool.submit(safe,lambda:statements(sec,'zcfzb',[*sorted(equity_periods,reverse=True),*annual]),[])
         income_job = pool.submit(safe,lambda:statements(sec,'lrb',[*ttm,*(annual[:5] if history or overview else annual[:1])]),[])
         historical_job = pool.submit(safe,lambda:fetch_history_values(sec),None) if history else None

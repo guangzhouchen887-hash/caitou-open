@@ -11,6 +11,68 @@ from request_budget import Budget, Limited
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_daily_retries_only_failed_codes_and_preserves_cached_reports(self):
+        sd=hosted.simple_data
+        successful={'rows':[{'period':'2025-12-31'}],'checked_at':'2026-12-02'}
+        stale={**successful,'stale':True,'refresh_error':'上游暂不可用'}
+        state={'date':None,'rows':{},'retries':{},'pending':False}
+        now=[1000]
+        codes=['000333','002032']
+        outcomes={'000333':successful,'002032':stale}
+
+        def list_rows(*args,**kwargs):
+            return dict(daily_date='2026-12-02',online=True,rows=[{'code':code} for code in codes])
+
+        def fetch(code):
+            result=outcomes[code]
+            if isinstance(result,Exception):
+                raise result
+            return result
+
+        with (patch.object(sd,'DAILY_REPORTS',state),
+              patch.object(sd,'monotonic',side_effect=lambda:now[0]),
+              patch.object(sd,'list_rows',side_effect=list_rows),
+              patch.object(sd,'cached_research',return_value=None),
+              patch.object(sd,'online',side_effect=fetch) as online,
+              patch.object(sd,'Thread') as thread):
+            def run_scheduled_batch():
+                job=thread.call_args.kwargs
+                job['target'](*job['args'])
+
+            self.assertTrue(sd.public_list({})['daily_pending'])
+            run_scheduled_batch()
+            status=sd.public_list({})
+            self.assertEqual((status['daily_reports'],status['daily_failed'],status['daily_retry_seconds']),
+                             (2,1,330))
+            thread.assert_called_once()
+            now[0]+=330
+            outcomes['002032']=Limited(1000)
+            sd.public_list({})
+            run_scheduled_batch()
+            status=sd.public_list({})
+            self.assertEqual((status['daily_reports'],status['daily_retry_seconds']),(2,1000))
+            now[0]+=1000
+            outcomes['002032']=successful
+            sd.public_list({})
+            run_scheduled_batch()
+            self.assertEqual(sd.public_list({})['daily_failed'],0)
+            self.assertEqual([call.args[0] for call in online.call_args_list].count('000333'),1)
+            self.assertEqual([call.args[0] for call in online.call_args_list].count('002032'),3)
+
+    def test_successful_company_refresh_clears_daily_retry(self):
+        from datetime import datetime, timedelta
+        sd=hosted.simple_data
+        day='2026-12-02'
+        began=datetime.fromisoformat(day+'T10:00:00+08:00')
+        state=dict(date=day,rows={'000333':None},retries={'000333':(1,1000,began.timestamp())},pending=False)
+        result=dict(daily_date=day,online=True,rows=[{'code':'000333'}])
+        saved=dict(checked_at=(began+timedelta(seconds=1)).isoformat(),rows=[{'period':'2025-12-31'}])
+        with (patch.object(sd,'DAILY_REPORTS',state),patch.object(sd,'cached_research',return_value=saved),
+              patch.object(sd,'list_rows',return_value=result),patch.object(sd,'Thread') as thread):
+            response=sd.public_list({})
+        self.assertEqual((response['daily_reports'],response['daily_failed'],response['daily_retry_seconds']),(1,0,None))
+        thread.assert_not_called()
+
     def test_upstream_budget_uses_rolling_windows_and_independent_clients(self):
         now=[0]
         budget=Budget(minute=2,day=3,clock=lambda:now[0])

@@ -10,6 +10,76 @@ from lookup import public_lookup
 
 
 class PublicLookupTests(unittest.TestCase):
+    def test_company_without_snapshot_resolves_exact_name_and_preserves_offline_lookup(self):
+        from simple_data import company, Limited
+        matches={'605117':{'name':'德业股份'},'605118':{'name':'其他公司'}}
+        with (patch('simple_data.starter_snapshot',return_value=[]),
+              patch('simple_data.snapshot_metadata',return_value={}),
+              patch('simple_data.directory_lookup',return_value=(matches,'')) as lookup):
+            with patch.dict('os.environ',{'CAITOU_AKSHARE':'1'}):
+                self.assertEqual(company('605117')['name'],'德业股份')
+                self.assertEqual(company('605119')['name'],'605119')
+                lookup.side_effect=Limited(1)
+                self.assertEqual(company('605117')['name'],'605117')
+            with patch.dict('os.environ',{'CAITOU_AKSHARE':'0'}):
+                lookup.reset_mock()
+                self.assertEqual(company('605117')['name'],'605117')
+                lookup.assert_not_called()
+
+    def test_company_names_across_markets_and_unavailable_directory(self):
+        from simple_data import company
+        from lookup import public_company_suggestions
+        cases={'605117':'德业股份','001979':'招商蛇口','301269':'华大九天',
+               '688041':'海光信息','920002':'万达轴承','00941.HK':'中国移动'}
+        def directory(code,exact,hk,bucket):
+            self.assertEqual(exact,code if hk else None)
+            self.assertEqual(hk,code.endswith('.HK'))
+            return ({code:{'name':cases[code]}} if code in cases else {}),''
+        with (patch('simple_data.starter_snapshot',return_value=[]),
+              patch('simple_data.snapshot_metadata',return_value={}),
+              patch.dict('os.environ',{'CAITOU_AKSHARE':'1'}),
+              patch('simple_data.directory_lookup',side_effect=directory) as lookup):
+            for code,name in cases.items():
+                with self.subTest(code=code):
+                    self.assertEqual(company(code)['name'],name)
+            for unsupported in ('200001','900901','873690'):
+                self.assertEqual(company(unsupported)['name'],unsupported)
+            self.assertEqual(lookup.call_count,len(cases))
+        bad=[None,{'Code':605117,'Classify':'AStock','Name':'数字代码'},
+             {'Code':'605117','Classify':'AStock','Name':'德业股份'},
+             {'Code':'605117','Classify':'AStock','Name':'冲突简称'},
+             {'Code':'001979','Classify':'AStock','Name':' 招商蛇口 '},
+             {'Code':'001979','Classify':'AStock','Name':'招商蛇口'},
+             {'Code':'301269','Classify':'HK','Name':'其他市场'},
+             {'Code':'688041','Classify':'23','QuoteID':'1.688041','Name':'海光信息'},
+             {'Code':'688041','Classify':'23','QuoteID':'1.688001','Name':'错配'},
+             {'Code':'920002','Classify':'NEEQ','QuoteID':'0.920002','Name':'XD万达轴'},
+             {'Code':'873690','Classify':'NEEQ','QuoteID':'0.873690','Name':'旧代码'}]
+        with patch('lookup.read_public',return_value=json.dumps({'QuotationCodeTable':{'Data':bad}})):
+            matches=public_company_suggestions('fixture')
+            self.assertEqual(set(matches),{'001979','688041','920002'})
+            self.assertEqual(matches['001979']['name'],'招商蛇口')
+        with patch('lookup.read_public',return_value='{"QuotationCodeTable":[]}'):
+            self.assertEqual(public_company_suggestions('fixture'),{})
+
+    def test_single_company_can_use_recent_cache_without_blocking_manual_refresh(self):
+        from datetime import datetime, timedelta
+        from simple_data import BEIJING, online
+        recent={'checked_at':(datetime.now(BEIJING)-timedelta(seconds=30)).isoformat(),
+                'rows':[{'period':'2026-09-30'}]}
+        with (patch.dict('os.environ',{'CAITOU_AKSHARE':'1'}),
+              patch('simple_data.snapshot_metadata',return_value={}),
+              patch('simple_data.cached_research',return_value=recent) as saved,
+              patch('simple_data.query',side_effect=RuntimeError('offline')) as query):
+            result=online('605117',prefer_cache=True)
+            self.assertTrue(result['cached'])
+            self.assertFalse(result['stale'])
+            query.assert_not_called()
+            self.assertTrue(online('605117')['stale'])
+            saved.return_value={**recent,'checked_at':'2020-01-01T12:00:00+08:00'}
+            self.assertTrue(online('605117',prefer_cache=True)['stale'])
+            self.assertEqual(query.call_count,2)
+
     def test_live_symbols_reject_b_and_legacy_beijing_codes(self):
         from simple_data import symbol
         for code, expected in [('600519','600519.SH'),('688001','688001.SH'),('000333','000333.SZ'),

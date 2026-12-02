@@ -96,10 +96,23 @@ class Gateway(BaseHTTPRequestHandler):
                 return self.response(200,history_list(params))
             if path.path=='/api/history_company':
                 return self.response(200,simple_data.company(code))
+            if path.path=='/api/cycle-risk':
+                if os.getenv('CAITOU_AKSHARE')!='1' or simple_data.snapshot_metadata().get('demo'):
+                    raise RuntimeError('本站暂未开启联网财报。')
+                if not simple_data.symbol(code).endswith(('.SH','.SZ')):
+                    raise ValueError('周期风险目前覆盖沪深 A 股。')
+                from cycle_risk import snapshot
+                simple_data.take_upstream_slot()
+                try:
+                    return self.response(200,snapshot(code))
+                finally:
+                    simple_data.SLOTS.release()
             if path.path=='/api/akshare_financials':
-                mode='history-only' if params.get('section')==['history'] else params.get('history')==['1']
-                return self.response(200,simple_data.online(code, history=mode,
-                                                            cache_only=params.get('cache')==['1']))
+                section=params.get('section',[''])[0]
+                mode={'history':'history-only','filings':'filings-only'}.get(section,params.get('history')==['1'])
+                cache={'prefer_cache':True} if params.get('prefer_cache')==['1'] else {}
+                return self.response(200,simple_data.online(code,history=mode,
+                                                            cache_only=params.get('cache')==['1'],**cache))
         except Limited as error:
             return self.response(429,{'error':str(error)},retry_after=error.retry_after)
         except ValueError as error:

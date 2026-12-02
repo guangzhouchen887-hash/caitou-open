@@ -22,7 +22,7 @@ FIELDS = ('period','ann','roe','profit','deduct','revenue')
 SLOTS = BoundedSemaphore(4)
 FILTERS = {'roe': 'min', 'ratio': 'max', 'std': 'max', 'debt': 'max', 'cash': 'min', 'positive': 'min'}
 DAILY_LOCK = Lock()
-DAILY_REPORTS = {'date': None, 'rows': {}, 'pending': False}
+DAILY_REPORTS = {'date': None, 'rows': {}, 'retries': {}, 'pending': False}
 RESEARCH_LOCK = Lock()
 RESEARCH_CACHE = OrderedDict()
 RESEARCH_OBSERVATIONS = OrderedDict()
@@ -31,6 +31,7 @@ REQUESTS = {}
 FAILED_REQUESTS = OrderedDict()
 OBSERVATION_DAYS = 7
 CACHE_SECONDS = 300
+DAILY_RETRY_DELAYS = (CACHE_SECONDS + 30, 900)
 BEIJING = timezone(timedelta(hours=8))
 
 
@@ -338,15 +339,33 @@ def roe_history(row):
              math.isclose(mean(values),avg,abs_tol=1e-8) and math.isclose(pstdev(values),std,abs_tol=1e-8))
     return {'points':points,'mean':avg if matches else None,'std':std if matches else None}
 
+def exact_company_name(code, *, hk=False):
+    if os.getenv('CAITOU_AKSHARE')!='1' or snapshot_metadata().get('demo'):
+        return None
+    try:
+        symbol(code)
+        matches,_=directory_lookup(code,code if hk else None,hk,int(time()//CACHE_SECONDS))
+    except (Limited, ValueError):
+        return None
+    name=matches.get(code,{}).get('name')
+    return name.strip() if isinstance(name,str) and name.strip()!=code else None
+
+
 def company(code):
     hk_code=hk_research.canonical_code(search_key(code))
     if hk_code:
-        return {**hk_research.identity(hk_code), 'reports':[], 'valuation_reason':hk_research.NO_VALUATION}
+        name=hk_research.NAMES.get(hk_code) or exact_company_name(hk_code,hk=True)
+        return {**hk_research.identity(hk_code,name), 'reports':[], 'valuation_reason':hk_research.NO_VALUATION}
     if not re.fullmatch(r'[0-9]{6}',code):raise ValueError('请输入六位股票代码')
     for row in starter_snapshot():
-        if row['code']==code:return {**row,'dupont':dupont(row.get('reports') or []),'ratio_history':ratio_history(row),
-                                    'roe_history':roe_history(row)}
-    return {'code':code,'name':CATALOG.get(code,code),'reports':[]}
+        if row['code']==code:
+            name=row.get('name')
+            if not name or name==code:
+                name=CATALOG.get(code) or exact_company_name(code) or code
+            return {**row,'name':name,'dupont':dupont(row.get('reports') or []),'ratio_history':ratio_history(row),
+                    'roe_history':roe_history(row)}
+    return {'code':code,'name':CATALOG.get(code) or exact_company_name(code) or code,'reports':[]}
+
 
 def symbol(code):
     hk_code=hk_research.canonical_code(search_key(code))
@@ -364,7 +383,7 @@ def _execute_query(sec,bucket,history=False):
     take_upstream_slot()
     try:
         mode=history if isinstance(history,str) else 'history' if history else ''
-        proc=subprocess.run([sys.executable,'-B',__file__,sec,*([mode] if mode else [])],
+        proc=subprocess.run([sys.executable,'-X','utf8','-B',__file__,sec,*([mode] if mode else [])],
                             capture_output=True,timeout=25,encoding='utf-8')
         if proc.returncode:
             if sec.endswith('.HK'):
@@ -387,7 +406,7 @@ def _execute_query(sec,bucket,history=False):
     except subprocess.TimeoutExpired:
         if sec.endswith('.HK'):
             raise UpstreamFailure('港股数据请求超时，可稍后重试或查阅港交所披露。') from None
-        raise UpstreamFailure('AKShare 请求超时。历史财报仍可查看。') from None
+        raise UpstreamFailure('AKShare 请求超时，请稍后重试。') from None
     except ValueError:
         raise UpstreamFailure('上游返回的数据格式不可用，可稍后重试。') from None
     finally:
@@ -481,7 +500,7 @@ def attach_research(row,data):
             row[key]=metric.get('value')
 
 
-def online(code, history=False, cache_only=False):
+def online(code, history=False, cache_only=False, prefer_cache=False):
     if snapshot_metadata().get('demo'):raise RuntimeError('虚构演示公司没有可联网查询的财报。')
     if os.getenv('CAITOU_AKSHARE')!='1':raise RuntimeError('本站未开启联网财报。')
     sec=symbol(code)
@@ -490,11 +509,13 @@ def online(code, history=False, cache_only=False):
         code=sec
         history=False
     saved=cached_research(code,history)
-    if cache_only:
-        if not saved:return {'cached':False}
+    if saved and (cache_only or prefer_cache):
         checked=datetime.fromisoformat(saved['checked_at'])
         age=(datetime.now(BEIJING)-checked).total_seconds()
-        return {**saved,'cached':True,'stale':age>CACHE_SECONDS}
+        if cache_only or 0<=age<=CACHE_SECONDS:
+            return {**saved,'cached':True,'stale':not 0<=age<=CACHE_SECONDS}
+    if cache_only:
+        return {'cached':False}
     try:
         data=query(sec,int(time()//CACHE_SECONDS),history)
         if not data.get('rows') and not (hk and data.get('quote')) and history!='history-only':
@@ -523,10 +544,13 @@ def online(code, history=False, cache_only=False):
 def load_daily_reports(day, codes):
     """只更新当日展示的公司，给个股概览及历史估值保留并发名额。"""
     def fetch(code):
+        started = int(time())
         try:
-            return online(code)
+            return online(code), 0, started
+        except Limited as error:
+            return None, error.retry_after, started
         except (RuntimeError, ValueError, OSError):
-            return None
+            return None, 0, started
     try:
         with ThreadPoolExecutor(max_workers=2) as pool:
             jobs = {pool.submit(fetch,code):code for code in codes}
@@ -536,7 +560,21 @@ def load_daily_reports(day, codes):
                         for job in jobs:
                             job.cancel()
                         break
-                    DAILY_REPORTS['rows'][jobs[future]] = future.result()
+                    code = jobs[future]
+                    data, retry_after, started = future.result()
+                    retries = DAILY_REPORTS['retries']
+                    rows = DAILY_REPORTS['rows']
+                    previous = retries[code][0] if code in retries else 0
+                    if data and data.get('rows') and not data.get('stale'):
+                        rows[code] = data
+                        retries.pop(code, None)
+                    else:
+                        rows.setdefault(code, data)
+                        if rows[code] is None and data:
+                            rows[code] = data
+                        due = (monotonic()+max(DAILY_RETRY_DELAYS[previous],retry_after)
+                               if previous < len(DAILY_RETRY_DELAYS) else None)
+                        retries[code] = (previous+1, due, started)
     finally:
         with DAILY_LOCK:
             if DAILY_REPORTS['date'] == day:
@@ -553,17 +591,32 @@ def public_list(params):
     if not day or not result['online']:
         return result
     codes = [row['code'] for row in result['rows']]
+    saved_reports = {code: cached_research(code) for code in codes}
     with DAILY_LOCK:
         if day != DAILY_REPORTS['date']:
-            DAILY_REPORTS.update(date=day, rows={}, pending=bool(codes))
-            if codes:
-                Thread(target=load_daily_reports, args=(day, codes), daemon=True).start()
+            DAILY_REPORTS.update(date=day, rows={}, retries={}, pending=False)
+        retries = DAILY_REPORTS['retries']
+        for code in set(codes).intersection(retries):
+            saved = saved_reports[code]
+            if saved and saved.get('rows') and not saved.get('stale'):
+                if datetime.fromisoformat(saved['checked_at']).timestamp() > retries[code][2]:
+                    DAILY_REPORTS['rows'][code] = saved
+                    del retries[code]
+        now = monotonic()
+        if not DAILY_REPORTS['pending']:
+            due_codes = [code for code in codes if code not in DAILY_REPORTS['rows']
+                         or (code in retries and retries[code][1] is not None and now >= retries[code][1])]
+            if due_codes:
+                DAILY_REPORTS['pending'] = True
+                Thread(target=load_daily_reports, args=(day, due_codes), daemon=True).start()
         pending = DAILY_REPORTS['pending']
         reports = dict(DAILY_REPORTS['rows'])
+        failed = set(codes).intersection(retries)
+        next_retry = min((retries[code][1] for code in failed if retries[code][1] is not None),default=None)
     for row in result['rows']:
         code=row['code']
         daily=reports.get(code) or {}
-        saved=cached_research(code)
+        saved=saved_reports[code]
         if saved and (not daily or saved['checked_at']>=daily.get('checked_at','')):
             reports[code]=saved
         if code in reports:
@@ -573,6 +626,8 @@ def public_list(params):
             attach_research(row,data)
     result['daily_pending'] = pending
     result['daily_reports'] = sum(bool(report and report.get('rows')) for report in reports.values())
+    result['daily_failed'] = len(failed)
+    result['daily_retry_seconds'] = max(1,math.ceil(next_retry-now)) if next_retry is not None else None
     if filters or exclude_deterioration:
         rows, excluded, summary=filter_result(result['rows'],{key:number(value[0]) for key,value in filters.items()},
                                              result['scope'],exclude_deterioration)
@@ -587,7 +642,11 @@ if __name__=='__main__':
     if sec.endswith('.HK'):
         result=hk_research.fetch(sec)
     else:
-        from public_research import fetch_analysis, fetch_history
-        result=fetch_history(sec) if 'history-only' in mode else fetch_analysis(
-            sec,history='history' in mode,overview=True)
+        from public_research import fetch_analysis, fetch_filings, fetch_history
+        if 'filings-only' in mode:
+            result=fetch_filings(sec)
+        elif 'history-only' in mode:
+            result=fetch_history(sec)
+        else:
+            result=fetch_analysis(sec,history='history' in mode,overview=True)
     print(json.dumps(result,allow_nan=False))

@@ -11,6 +11,13 @@ button[aria-pressed="true"]{border-color:#32784e;background:#e7f3e9;color:#174d3
 @media(max-width:600px){.overview{grid-template-columns:repeat(2,minmax(0,1fr))}.metric-card{padding:9px}.metric-card>strong{font-size:1.18rem}}
 @media(max-width:330px){.overview{grid-template-columns:1fr}.source-link{padding:6px}}
 .chart-readout{display:block;min-height:2.5em;margin:2px 0 8px}.chart-point{cursor:pointer}.chart-point:focus{outline:none;stroke:#175335;stroke-width:2}.trend-notes{margin:6px 0 10px;padding-left:1.2em}.trend-notes li{margin:2px 0}.source-notes p,#detail-source p{margin:5px 0}.source-notes[open],#detail-source details{padding-block:8px}.source-notes details,#detail-source details{margin:6px 0}.valuation-inputs{display:block;margin:4px 0}.operating-alert{margin:10px 0;padding:8px 12px;border-left:3px solid #b56b32;background:#fff3e5}.operating-alert p{margin:4px 0}form .operating-filter{display:flex;align-items:center;gap:8px;margin:8px 0}form .operating-filter input{min-height:auto;width:18px;height:18px}
+
+.detail-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,225px);gap:18px;align-items:start}
+.query-trail{position:sticky;top:16px;grid-column:2;grid-row:1;background:#f2f7ed;border:1px solid #d7e6cd;border-radius:16px;padding:15px;color:#233824}
+.query-trail h3{margin:0 0 6px;font-size:1rem}.query-trail p{margin:0;color:#465b42}.query-trail ol{list-style:none;margin:10px 0 0;padding:0}
+.query-trail li{padding:7px 0;border-top:1px solid #d7e6cd}.query-trail li span{display:block;color:#466046}
+.detail-layout .research-results{grid-column:1;grid-row:1;min-width:0}
+@media(max-width:760px){.detail-layout{display:flex;flex-direction:column}.query-trail{position:static}.detail-layout>*{width:100%}}
 </style>
 <header class="masthead">
  <div class="brand"><div class="brand-name"><img src="/api/caitou-logo.svg" alt="" width="58" height="58"><h1>菜投</h1></div><a class="source-link" href="https://github.com/guangzhouchen887-hash/caitou-open" target="_blank" rel="noopener noreferrer">GitHub 源码</a></div>
@@ -87,6 +94,7 @@ const formulas={
 const activeKeys=(values)=>Object.keys(filterLabels).filter(key=>Boolean(values[key]));
 const hasFilters=values=>activeKeys(values).length>0||values.exclude_deterioration==='1';
 let page=1, listSerial=0, detailSerial=0, online=false, applied={}, dailyDate=null, dailyPending=false;
+let dailyRetryAt=0;
 let board='ratio', displayedDaily=null, demoMode=false, listedCodes=new Set();
 const numeric=value=>typeof value==='number'&&Number.isFinite(value);
 const format=value=>value.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -503,7 +511,7 @@ function safeSource(raw,label){
  }catch{}
  return null;
 }
-function renderFinancials(target,snapshot,main){
+function renderFinancials(target,snapshot,main,loading=false){
  const hasFetchedReports=Boolean(main?.rows?.length);
  const items=hasFetchedReports?main.rows:snapshot.reports||[], live=main?.research, research=live||snapshot.demo_research||snapshot.research||{};
  const owner=hasFetchedReports?main.source:snapshot.report_source;
@@ -514,7 +522,7 @@ function renderFinancials(target,snapshot,main){
  if(hk){
   const unavailable={state:'not_applicable',reason:main?.valuation_reason||'港股暂缺可核验的同股类 TTM PE 和 ROE。'};
   overview.prepend(showRoeDiagnosis(null,unavailable,null,{},snapshot.code,diagnosticIndustry));
- }else overview.prepend(showRoeDiagnosis(research.dual_roe,research.current,research.recent_operating,snapshot,snapshot.code,diagnosticIndustry,!main&&online));
+ }else overview.prepend(showRoeDiagnosis(research.dual_roe,research.current,research.recent_operating,snapshot,snapshot.code,diagnosticIndustry,loading));
  if(research.recent_operating&&!hk){
   const operating=disclosure('单季扣非检查原值',showOperatingCheck(research.recent_operating));
   operating.id='detail-operating';overview.append(operating);
@@ -569,6 +577,67 @@ function writePermalink(code){
  if(url.hash!==location.hash)history.pushState(null,'',url);
 }
 const readPermalink=()=>new URLSearchParams(location.hash.slice(1)).get('code');
+function cycleRiskControls(code,id){
+ const panel=el('details'), button=el('button','读取最新可用财报'), status=el('p'), result=el('div');
+ panel.append(el('summary','周期风险 · 五项财报检查'),
+   el('p','以下阈值是待回测的研究假设。结果仅用于复核，不计入筛选排名。银行、券商和保险等行业的周转指标不宜套用。'),
+   button,status,result);
+ const formulas=el('details');
+ formulas.append(el('summary','五项指标怎么算'),
+  el('p','单季毛利率＝（单季营业收入－单季营业成本）÷ 单季营业收入。季报累计值用前一季累计值扣减，一季度直接取本期。'),
+  el('p','存货周转天数＝季度期初、期末平均存货 ÷ 单季营业成本 × 当季天数。应收账款周转天数用平均应收账款除以单季营业收入。'),
+  el('p','合同负债和存货比较上年同季；TTM 值＝上年全年＋本年累计－上年同期累计。净利润采用同口径合并净利润。'));
+ panel.append(formulas);
+ status.setAttribute('role','status');
+ button.onclick=async()=>{
+  button.disabled=true;status.textContent='正在读取合并财报…';
+  try{
+   const data=await api('/api/cycle-risk?code='+encodeURIComponent(code));
+   if(id!==detailSerial)return;
+   status.textContent=data.reason||'报告期 '+(data.period||'未取得')+' · '+(data.source||'公开财报')+
+     (data.unavailable_tables?.length?' · 有报表暂不可用':'');
+   const rows=data.items.map(item=>[
+     item.label,item.warning==null?'数据不足':item.warning?'触发预警':'未触发',
+     item.values.map(([label,value,unit])=>label+' '+(value==null?'未取得':metric(value)+' '+unit)).join('；'),
+     item.reason
+   ]);
+   const scroll=el('div');scroll.className='scroll';
+   if(rows.length)scroll.append(table(['指标','状态','输入与计算结果','预警条件'],rows));
+   result.replaceChildren(scroll);
+  }catch(error){if(id===detailSerial)status.textContent='未能刷新：'+error.message;}
+  finally{button.disabled=false;}
+ };
+ return panel;
+}
+function companyQueryTrail(includeHistory,isCurrent){
+ const panel=el('aside');panel.className='query-trail';
+ const elapsed=el('p','已用 0 秒'), list=el('ol');
+ const stages={archive:['公司名称与档案','正在查找'],financial:['行情与财报','待查询']};
+ if(includeHistory)stages.filings=['基础财报','待查询'];
+ if(includeHistory)stages.history=['历史估值','按需查询'];
+ const entries=Object.fromEntries(Object.entries(stages).map(([key,[label,initial]])=>{
+  const row=el('li'), value=el('span',initial);value.setAttribute('role','status');
+  row.append(el('strong',label),value);list.append(row);return [key,value];
+ }));
+ panel.append(el('h3','查股进度'),elapsed,list);
+ const active=new Set(['archive']);
+ let started=performance.now(), timer=null;
+ const tick=()=>{
+  timer=null;
+  if(!isCurrent())return;
+  elapsed.textContent='已用 '+Math.floor((performance.now()-started)/1000)+' 秒';
+  if(active.size)timer=setTimeout(tick,1000);
+ };
+ tick();
+ return {panel,mark(key,label,busy=false){
+  if(!isCurrent()||!entries[key])return;
+  if(busy&&!active.size)started=performance.now();
+  if(busy)active.add(key);else active.delete(key);
+  entries[key].textContent=label;
+  if(timer!==null)clearTimeout(timer);
+  tick();
+ }};
+}
 async function show(code,{name=code, updateLink=true}={}){
  code=companyCode(code);
  if(!code)return;
@@ -599,15 +668,24 @@ async function show(code,{name=code, updateLink=true}={}){
  const research=el('div');research.className='research-results';
  const dataControls=el('div');dataControls.className='actions';
  research.append(blocks.overview,dataControls,blocks.profit,blocks.dupont,...(hk?[]:[historyStatus,blocks.valuation,blocks.magic]),blocks.source);
- company.replaceChildren(heading,controls,nav,research);
+ if(online&&!hk&&/^(?:00|30|60|68)\d{4}$/.test(code))blocks.profit.after(cycleRiskControls(code,id));
+ const trail=companyQueryTrail(online&&!hk,()=>id===detailSerial);
+ if(!online)trail.mark('financial','当前为离线模式');
+ const layout=el('div');layout.className='detail-layout';layout.append(trail.panel,research);
+ company.replaceChildren(heading,controls,nav,layout);
  company.scrollIntoView({block:'start'});heading.focus({preventScroll:true});
  const initial=dailyRows.get(code);
- let snapshot={...initial,code,name:displayName}, main=detailsCache.get(code), triedFresh=false, fetchedHistory=false;
+ let snapshot={...initial,code,name:displayName}, main=detailsCache.get(code), filings=null, mainLoading=false, fetchedHistory=false;
+ function updateName(raw){
+  const label=typeof raw==='string'?raw.trim():'';
+  if(!label||label===code||companyCode(label)===code)return;
+  displayName=label;heading.textContent=label+' '+code;
+ }
  const savedHistory=main?.research?.history, archivedHistory=snapshot.research?.history;
- let historical=savedHistory?.points?.length?savedHistory:archivedHistory||savedHistory, historyLoading=online&&!hk;
+ let historical=savedHistory?.points?.length?savedHistory:archivedHistory||savedHistory, historyLoading=false;
  const drivers=el('div');
  if(!hk)blocks.overview.after(drivers);
- function render(){renderFinancials(blocks,snapshot,main);}
+ function render(){renderFinancials(blocks,snapshot,main?.rows?.length?main:filings||main,mainLoading);}
  function renderHistory(){
   if(hk)return;
   blocks.valuation.replaceChildren(showRatioHistory(historical,historyLoading));
@@ -622,34 +700,43 @@ async function show(code,{name=code, updateLink=true}={}){
  }
  render();renderHistory();
  const refresh=el('button','重新查询行情与财报');refresh.type='button';
- const refreshHistory=el('button','重试历史估值');refreshHistory.type='button';refreshHistory.hidden=true;
+ const refreshHistory=el('button','查询历史估值');refreshHistory.type='button';refreshHistory.hidden=!online||hk;
  dataControls.append(refresh,mainStatus);historyStatus.after(refreshHistory);
- async function updateMain(){
-  refresh.disabled=true;
+ async function updateMain(preferCache=false){
+  refresh.disabled=true;mainLoading=true;render();
+  trail.mark('financial',main?'正在更新，旧结果可看':'正在查询上游',true);
   mainStatus.textContent=main?'正在更新，仍可查看上次结果。':'正在读取行情、六项指标、盈利及杜邦。';
   try{
-   const data=await api('/api/akshare_financials?history=0&code='+encoded);
+   const data=await api('/api/akshare_financials?history=0&code='+encoded+(preferCache?'&prefer_cache=1':''));
    if(id!==detailSerial)return;
-   triedFresh=true;
    if(hk&&data.research?.history?.reason)historical=data.research.history;
    main={...data,research:{...data.research,history:historical}};
+   if(displayName===code)updateName(data.name);
    detailsCache.set(code,main);render();
-   mainStatus.textContent=data.stale?'更新未完成，显示 '+(shortTime(data.checked_at||data.fetched)||'上次')+' 的结果。'+(data.refresh_error||''):
+   trail.mark('financial',data.stale?'显示上次结果':data.cached?'已读取近期缓存':data.rows?.length?'查询完成':'财报暂缺');
+   mainStatus.textContent=data.cached&&!data.stale?'已读取近期缓存 '+(shortTime(data.checked_at)||'')+'。':data.stale?'更新未完成，显示 '+(shortTime(data.checked_at||data.fetched)||'上次')+' 的结果。'+(data.refresh_error||''):
     hk?[data.rows?.length?'已取得港股财报。':'上游未返回财报原值。',data.quote?.stale?'只取得旧报价，请看行情日期。':numeric(data.quote?.price)?'已取得行情。':'暂未取得行情。'].join(' '):
     data.rows?.length?'财报与行情查询已完成。':'上游未返回财报原值。';
    if(!data.stale&&listedCodes.has(code)&&(displayedDaily||applied.exclude_deterioration==='1'))
     void load({quiet:true}).then(()=>{if(id===detailSerial)render();});
-  }catch(e){if(id===detailSerial)mainStatus.textContent='更新未完成，保留可用结果。'+e.message;}
-  finally{refresh.disabled=false;}
+  }catch(e){if(id===detailSerial){
+   const hasSaved=Boolean(main?.rows?.length||filings?.rows?.length||snapshot.reports?.length);
+   trail.mark('financial',hasSaved?'查询失败，档案可看':'查询失败，可重试');
+   mainStatus.textContent=(hasSaved?'联网更新未完成，仍可查看已保存财报。':'这次未取得联网财报，本站可能没有这家公司的历史快照。')+e.message;
+   if(!hk&&/^(?:00|30|60|68)\d{4}$/.test(code))mainStatus.textContent+=' 可展开「周期风险」单独读取财报。';
+  }}
+  finally{refresh.disabled=false;mainLoading=false;if(id===detailSerial)render();}
  }
  async function updateHistory(){
   historyLoading=true;
+  trail.mark('history','正在查询上游',true);
   refreshHistory.hidden=true;historyStatus.textContent=historical?.points?.length?'正在更新历史市赚率，仍可查看上次结果。':'正在查询历史市赚率…';
   renderHistory();
   try{
    const data=await api('/api/akshare_financials?section=history&code='+encoded);
    if(id!==detailSerial)return;
    const series=data.research?.history;
+   trail.mark('history',data.stale?'显示上次结果':series?.points?.length?'查询完成':'暂未取得');
    if(series?.points?.length){
     fetchedHistory=true;
     historical=series;
@@ -661,6 +748,7 @@ async function show(code,{name=code, updateLink=true}={}){
     !series?.points?.length&&historical?.points?.length?'本次未取得历史估值，已保留上次结果。':'';
    refreshHistory.hidden=!data.stale&&Boolean(series?.points?.length);
   }catch(e){if(id===detailSerial){
+   trail.mark('history','查询失败，可重试');
    if(!historical?.points?.length){
     historical={reason:'历史估值暂不可用。'+e.message};historyStatus.textContent='';
    }else historyStatus.textContent='更新未完成，仍显示上次历史结果。'+e.message;
@@ -672,19 +760,25 @@ async function show(code,{name=code, updateLink=true}={}){
  }
  refresh.onclick=()=>void updateMain();refreshHistory.onclick=()=>void updateHistory();
  refresh.hidden=!online;
+ async function loadFilings(){
+  trail.mark('filings','正在读取披露值',true);
+  try{
+   const data=await api('/api/akshare_financials?section=filings&prefer_cache=1&code='+encoded);
+   if(id!==detailSerial)return;
+   filings=data;render();
+   trail.mark('filings',data.stale?'显示上次披露值':data.cached?'已读取近期财报':'已显示 '+data.rows.length+' 期');
+  }catch{trail.mark('filings','暂未取得');}
+ }
  if(online){
-  api('/api/akshare_financials?cache=1&code='+encoded).then(data=>{
-   if(id!==detailSerial||triedFresh||main||!data.cached)return;
-   main={...data,research:{...data.research,history:historical||data.research?.history}};
-   detailsCache.set(code,main);render();
-  }).catch(()=>{});
-  void updateMain();if(!hk)void updateHistory();
+  if(!hk&&!main?.rows?.length)void loadFilings();
+  else if(!hk)trail.mark('filings','已显示保存财报');
+  void updateMain(true);
  }
  try{
   const row=await api('/api/history_company?code='+encoded);
   if(id!==detailSerial||!row)return;
-  snapshot={...snapshot,...row};if(row.name&&row.name!==code)displayName=row.name;
-  if(displayName&&displayName!==code)heading.textContent=displayName+' '+code;
+  snapshot={...snapshot,...row};updateName(row.name);
+  trail.mark('archive',row.reports?.length?'已取得保存财报':displayName!==code?'已确认简称，暂无内置财报':'暂未确认简称');
   if(row.demo_research){mainStatus.textContent='虚构公司 · 数据日期只用于演示。';}
   render();
   if(!fetchedHistory){
@@ -692,7 +786,7 @@ async function show(code,{name=code, updateLink=true}={}){
    if(archived?.points?.length)historical=archived;
    renderHistory();
   }
- }catch(e){if(id===detailSerial&&!online)mainStatus.textContent='档案未取得。'+e.message;}
+ }catch(e){if(id===detailSerial){trail.mark('archive','档案未取得');if(!online)mainStatus.textContent='档案未取得。'+e.message;}}
 }
 
 const watchKey=()=>demoMode?'demoWatch':'realWatch';
@@ -990,6 +1084,7 @@ async function load({quiet=false}={}){
   const data=await api('/api/history_list?'+new URLSearchParams({...applied,page}));
   if(id!==listSerial)return;
   online=data.online;page=data.page;dailyDate=data.daily_date;dailyPending=Boolean(data.daily_pending);
+  dailyRetryAt=data.daily_retry_seconds?Date.now()+data.daily_retry_seconds*1000:0;
   demoMode=Boolean(data.demo);get('demoBanner').hidden=!demoMode;
   if(watchMode!==demoMode){watchMode=demoMode;watched=storage.get(watchKey(),{});compareSet.clear();renderWatch();changeComparison();}
   if(dailyDate)for(const row of data.rows)dailyRows.set(row.code,row);
@@ -1005,8 +1100,9 @@ async function load({quiet=false}={}){
   if(dailyDate){
    const saved=data.rows.filter(r=>r.has_reports).length;
    status.textContent=demoMode?'展示 '+data.rows.length+' 家虚构公司。可在上方切换三榜，也可以搜索全部示例。':
-    dailyDate+'（北京时间） · 展示 '+data.rows.length+' 家，内置财报 '+saved+' 家'+(online?'，今日已联网取到 '+(data.daily_reports||0)+' 家':'')+'。每日轮换研究样本，优先展示内置年报公司。下表按所选指标排序，不代表推荐。';
+    dailyDate+'（北京时间） · 展示 '+data.rows.length+' 家，内置财报 '+saved+' 家'+(online?'，样本中已有联网财报 '+(data.daily_reports||0)+' 家':'')+'。每日轮换研究样本，优先展示内置年报公司。下表按所选指标排序，不代表推荐。';
    if(dailyPending)status.textContent+=' 正在读取今日名单财报。';
+   else if(data.daily_failed)status.textContent+=' '+data.daily_failed+' 家本轮未更新。'+(dailyRetryAt?'稍后只重试这些公司。':'可点开公司查看可用数据。');
    if(data.market_preview)status.textContent+=' 当前为本机研究预览。';
    if(!demoMode&&!online)status.textContent+=' 当前可查内置年报，本站未开启联网。';
   }
@@ -1051,7 +1147,8 @@ async function load({quiet=false}={}){
   const pages=Math.ceil(data.total/25);
   get('pager').hidden=pages<=1;get('pageText').textContent=page+' / '+pages;
   get('prev').disabled=page<=1;get('next').disabled=page>=pages;
-  if(dailyPending)setTimeout(()=>{if(id===listSerial&&!document.hidden)load();},4000);
+  if(dailyPending||dailyRetryAt)setTimeout(()=>{if(id===listSerial&&!document.hidden)load({quiet:true});},
+   dailyPending?4000:Math.max(1000,dailyRetryAt-Date.now()));
  }catch(e){if(id===listSerial){
   status.textContent='这次查询未完成，页面保留上次结果。'+e.message;
  }}
@@ -1069,7 +1166,21 @@ get('clearFramework').onclick=()=>{fillFilters();form.oninput();};
 get('resetQuery').onclick=()=>{get('q').value='';get('searchMarket').value='';fillFilters();form.requestSubmit();};
 fillFilters(storage.get('lastFilters',{}));
 applied={...readFilters()};
-form.onsubmit=e=>{e.preventDefault();applied={q:get('q').value.trim(),market:get('searchMarket').value,...readFilters()};storage.set('lastFilters',readFilters());page=1;closeCompany();void load();};
+form.onsubmit=e=>{
+ e.preventDefault();
+ applied={q:get('q').value.trim(),market:get('searchMarket').value,...readFilters()};
+ storage.set('lastFilters',readFilters());page=1;closeCompany();
+ const code=companyCode(applied.q);
+ if(online&&!demoMode&&code&&!applied.market&&/^(?:(?:00|30|60|68)\d{4}|920\d{3})$/.test(code)){
+  listSerial++;dailyPending=false;dailyRetryAt=0;displayedDaily=null;listedCodes=new Set();
+  for(const id of ['rankTabs','pager','filingSamples'])get(id).hidden=true;
+  get('companies').replaceChildren();
+  get('list-title').textContent='个股查询';
+  get('resetQuery').hidden=false;
+  status.textContent='正在打开 '+code+' 的详情。个股查询直接按代码进入，筛选条件用于列表。';
+  void show(code);
+ }else void load();
+};
 form.oninput=()=>get('searchBtn').textContent=hasFilters(readFilters())?'应用筛选':'查询';
 form.oninput();
 get('prev').onclick=()=>{page--;load();};get('next').onclick=()=>{page++;load();};
@@ -1077,7 +1188,7 @@ load().then(()=>{const code=readPermalink();if(code)void show(code,{updateLink:f
 window.addEventListener('hashchange',()=>{const code=readPermalink();if(code)void show(code,{updateLink:false});else{detailSerial++;company.hidden=true;}});
 const chinaDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'});
 setInterval(()=>{if(!document.hidden&&!demoMode&&dailyDate&&chinaDate.format(new Date())!==dailyDate)load();},60000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&dailyPending)load();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(dailyPending||(dailyRetryAt&&Date.now()>=dailyRetryAt)))load({quiet:true});});
 __PR_CHANGE_JS__
 </script>
 </html>

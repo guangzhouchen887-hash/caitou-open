@@ -31,14 +31,27 @@ def read_public(url, params, charset='utf-8'):
 def public_company_suggestions(query):
     obj=json.loads(read_public('https://searchapi.eastmoney.com/api/suggest/get',
                                {'input':query,'type':14,'count':10}))
-    items=(obj.get('QuotationCodeTable') or {}).get('Data') or []
-    rows={}
+    table=obj.get('QuotationCodeTable') if isinstance(obj,dict) else None
+    items=table.get('Data') if isinstance(table,dict) else None
+    if not isinstance(items,list):
+        return {}
+    names={}
     for item in items:
-        code=item.get('Code','')
+        if not isinstance(item,dict):
+            continue
+        code=item.get('Code')
         name=item.get('Name')
-        if item.get('Classify')=='AStock' and re.fullmatch(r'\d{6}',code) and isinstance(name,str) and name.strip():
-            rows[code]={'code':code,'name':name,'public':True,'status':'公开数据查询'}
-    return rows
+        if not (isinstance(code,str) and re.fullmatch(r'\d{6}',code)
+                and isinstance(name,str) and name.strip() and name.strip()!=code):
+            continue
+        market=item.get('Classify')
+        quote_id=item.get('QuoteID')
+        if (market=='AStock'
+                or (market=='23' and code.startswith('68') and quote_id=='1.'+code)
+                or (market=='NEEQ' and code.startswith('920') and quote_id=='0.'+code)):
+            names.setdefault(code,set()).add(name.strip())
+    return {code:{'code':code,'name':next(iter(labels)),'public':True,'status':'公开数据查询'}
+            for code,labels in names.items() if len(labels)==1}
 
 def public_lookup(query):
     rows=public_company_suggestions(query)
