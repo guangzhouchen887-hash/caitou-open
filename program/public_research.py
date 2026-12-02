@@ -24,6 +24,7 @@ BALANCE_FIELDS = {
 CURRENT_DEBT = ('SHORT_LOAN', 'SHORT_BOND_PAYABLE', 'NONCURRENT_LIAB_1YEAR')
 OTHER_DEBT = ('LONG_LOAN', 'BOND_PAYABLE', 'LEASE_LIAB')
 FINANCE = ('银行', '保险', '证券', '金融', '信托', '期货')
+FINANCE_RATIO_NOTICE = '金融行业单独研究，市赚率可在个股内查看，通用同日排序不纳入。'
 UTILITIES = ('公用', '电力', '燃气', '供水', '水务')
 MIN_ROE_PERCENT = 0.1
 OPERATING_BASE_MIN = 1_000_000
@@ -441,6 +442,12 @@ def research_overview(indicators, balances, cashflow, ratio, day, newest_annual=
     }
 
 
+def is_financial(industry='', name='', code=''):
+    return (str(code).split('.')[0]=='600036'
+            or any(word in (industry or '') for word in FINANCE)
+            or (name or '').endswith(('银行','证券','保险','信托','期货')))
+
+
 def rank_daily(rows, observations=None):
     observations = observations or {}
 
@@ -464,6 +471,9 @@ def rank_daily(rows, observations=None):
             code=row['code']
             research=row.get('research') or {}
             newest=read(research)
+            separate = mode=='ratio' and is_financial(
+                row.get('industry') or research.get('industry') or (research.get('current') or {}).get('industry'),
+                row.get('name'),code)
             seen=set()
             # 按数据日期选逐股最新，同组则以最近一次查询为准。
             for entry in (research,*observations.get(code,())):
@@ -473,11 +483,14 @@ def rank_daily(rows, observations=None):
                 seen.add(stamp)
                 if not newest[0] or stamp>newest[0]:
                     newest=(stamp,value,basis)
+                if mode=='ratio' and (separate or is_financial(entry.get('industry') or basis.get('industry'))):
+                    continue
                 if finite_number(value) and (mode!='magic' or finite_number(basis.get('earnings_yield'))):
                     groups.setdefault(stamp,[]).append(dict(code=code,value=value,observation=basis))
             stamp,value,basis=newest
             latest.append(dict(code=code,value=value if finite_number(value) else None,group=stamp,
-                               observation=basis))
+                               observation=basis,
+                               comparison_notice=FINANCE_RATIO_NOTICE if separate else ''))
         eligible=len({row['code'] for group_rows in groups.values() for row in group_rows})
         required=eligible//2+1 if eligible else 0
         qualified=[stamp for stamp,pool in groups.items() if len(pool)>=required]
@@ -749,6 +762,8 @@ def fetch_analysis(sec, history=False, overview=False):
               'dupont':dupont_reports(balances_now,income_now,current,quote.get('industry')),
               'magic':public_magic(quote,balances_at_quote,safe(lambda:known(income,magic_day,strict=True),{}),magic_period),
               'history':None}
+    if is_financial(quote.get('industry'), code=sec):
+        research['comparison_notice']=FINANCE_RATIO_NOTICE
     if historical_job:
         values=historical_job.result()
         research['history']=historical_ratio(indicators,values,today,filings=disclosed_roe(sec)) if values is not None else unavailable_history(sec)

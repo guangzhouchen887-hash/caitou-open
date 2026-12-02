@@ -11,6 +11,22 @@ from public_research import (current_ratio, dual_roe_diagnosis, dupont_reports, 
 
 
 class PublicResearchTests(unittest.TestCase):
+    def test_finance_is_excluded_from_common_board_with_latest_value_preserved(self):
+        def observation(value, industry=''):
+            return {'industry':industry,'current':{'ratio':value,'quote_day':'2026-12-02'}}
+        rows=[
+            {'code':'600036','research':observation(.4)},
+            {'code':'601398','industry':'银行','research':observation(.3)},
+            {'code':'000333','industry':'家电','research':observation(.6)},
+        ]
+        board=rank_daily(rows,{'600036':[observation(.2)]})['ratio']
+        self.assertEqual([row['code'] for row in board['rows']],['000333'])
+        self.assertEqual(board['coverage']['eligible'],1)
+        latest={row['code']:row for row in board['latest_rows']}
+        self.assertEqual(latest['600036']['value'],.4)
+        self.assertIn('金融行业',latest['600036']['comparison_notice'])
+        self.assertIn('金融行业',latest['601398']['comparison_notice'])
+
     def test_history_never_backdates_a_vendor_snapshot_without_version_date(self):
         reports = normalize([dict(SECUCODE='600111.SH', REPORT_DATE=f'{year}-12-31',
                                    NOTICE_DATE=f'{year+1}-04-20', ROEJQ=20)

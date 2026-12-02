@@ -148,6 +148,7 @@ __ENTRY_LINK__
 <div class="actions"><button type="button" id="compareShortcut" aria-controls="comparePanel">比较 · 0 家</button></div>
 <div class="actions sample-shelf" id="filingSamples" hidden aria-label="可直接查看的年报"></div>
 <h2 id="list-title">每日 20 家</h2>
+<p class="sub">历史估值重点样本 4 家：<a href="#code=000333">美的集团</a>、<a href="#code=600519">贵州茅台</a>、<a href="#code=002032">苏泊尔</a>、<a href="#code=600036">招商银行</a>。每日名单按当前数据轮换，各公司的历史证据覆盖以详情为准。</p>
 <p id="status" role="status"></p>
 <div id="filterReview" hidden></div>
 <div class="actions" id="rankTabs" hidden aria-label="今日榜单">
@@ -347,6 +348,7 @@ function showRoeHistory(history,hk=false){
 }
 function showRatioHistory(history,loading=false){
  const box=section('历史市赚率','detail-valuation');
+ if(!history?.demo)box.append(el('small','历史估值重点样本 4 家：美的集团、贵州茅台、苏泊尔、招商银行。'));
  const points=history?.points||[];
  if(history?.coverage){
   const coverage=history.coverage,years=coverage.disclosure_years;
@@ -803,6 +805,9 @@ async function show(code,{name=code, updateLink=true}={}){
  function render(){
   const available=main?.rows?.length?main:filings||main;
   renderFinancials(blocks,snapshot,available,mainLoading);
+  const notice=main?.research?.comparison_notice||snapshot.research?.comparison_notice||
+   (code==='600036'?'金融行业单独研究，市赚率用于个股历史观察。':'');
+  if(notice)blocks.overview.prepend(el('p',notice));
   if(!hk&&filings?.rows?.length&&!main?.rows?.length){
    const row=filings.rows[0], summary=el('div');summary.className='dupont';
    summary.append(el('h3','最新基础财报'),
@@ -1125,7 +1130,7 @@ function companyButton(row,offerCompare=false){
  slot.append(button,compareButton(row.code,()=>row.name));return slot;
 }
 
-const boardNames={ratio:['市赚率','按同一行情日的市赚率从低到高排列。'],
+const boardNames={ratio:['市赚率','按同一行情日的市赚率从低到高排列。金融行业单独研究，仍可查看个股值。'],
  dupont:['杜邦推导 ROE %','同一财年。有完整合并口径拆解的公司按推导 ROE 从高到低排列。'],
  magic:['','同一报告期和行情日。盈利收益率和资本回报率各占相同权重，综合顺序靠前的公司优先展示。']};
 function drawBoard(data){
@@ -1157,6 +1162,7 @@ function drawBoard(data){
   boardNames[board][1]+(board==='dupont'?'':' 按交易日对齐，各公司行情来源和采集时刻可能不同。')+' 当前可比较 '+ranking.rows.length+' / '+data.rows.length+' 家'+(anchored?' · '+anchored:'')+'。'+coverageNote)
   +(industry?' 当前仅展示 '+industry+(latest?'。':'，沿用今日全样本的排序。'):'')+(data.daily_pending?' 数据读取中。':'')));
  const mainRows=latest?ranking.latest_rows:ranking.rows;
+ const comparison=new Map((ranking.latest_rows||[]).map(row=>[row.code,row.comparison_notice]));
  const included=new Set(mainRows.map(row=>row.code));
  const line=row=>{
   const item=rows.get(row.code);
@@ -1167,8 +1173,8 @@ function drawBoard(data){
   const description=item.daily_report===null?'上游暂未取得财报，可点击公司重试':board==='ratio'?(current?.reason||(current?.ratio==null?'未取得估值':'行情日不同')):
    board==='magic'?(magic?.reason||(magic?.return_on_capital==null?'未取得完整原值':'行情日或财报期不同')):
    (dupont?.implied_roe!=null?'财年不同':dupont?.reason||'缺少完整的合并口径拆解');
-  const explanation=valid?(board==='magic'?(latest?'各公司最新披露与行情':'两个指标用于合成排序'):
-    board==='ratio'?shortTime(current?.quote_time):'合并口径拆解'):description;
+  const explanation=comparison.get(row.code)||(valid?(board==='magic'?(latest?'各公司最新披露与行情':'两个指标用于合成排序'):
+    board==='ratio'?shortTime(current?.quote_time):'合并口径拆解'):description);
   return [...(latest?[groupLabel(row.group)||'—']:[]),companyButton(item,true),industryOf(item)||'—',
    ...(board==='magic'?[valid||latest?metric(magic?.earnings_yield):'—',valid||latest?metric(magic?.return_on_capital):'—']:[valid?metric(row.value):'—']),
    ...(board==='dupont'?[metric(dupont?.margin),metric(dupont?.turnover),metric(dupont?.multiplier)]:[]),
