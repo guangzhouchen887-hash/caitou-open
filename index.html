@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>菜投 · 公开研究版 v2.38.46 · 修改于 2026-12-03 07:49:43（北京时间）</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%23e8f7da%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036C31%2026%2026%2018%2015%2017c1%2011%206%2017%2017%2019Z%22%20fill%3D%22%2372a948%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036c0-13%206-23%2019-24-1%2013-7%2022-19%2024Z%22%20fill%3D%22%232c6940%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2042v-9%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Cpath%20d%3D%22M14%2052h36%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Crect%20x%3D%2217%22%20y%3D%2243%22%20width%3D%227%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%2391bd59%22%2F%3E%0A%20%3Crect%20x%3D%2229%22%20y%3D%2240%22%20width%3D%227%22%20height%3D%2211%22%20rx%3D%222%22%20fill%3D%22%235a903d%22%2F%3E%0A%20%3Crect%20x%3D%2241%22%20y%3D%2236%22%20width%3D%227%22%20height%3D%2215%22%20rx%3D%222%22%20fill%3D%22%232c6940%22%2F%3E%0A%3C%2Fsvg%3E%0A" type="image/svg+xml">
+<title>菜投 · 公开研究版 v2.38.47 · 修改于 2026-12-03 07:53:02（北京时间）</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%23e8f7da%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036C31%2026%2026%2018%2015%2017c1%2011%206%2017%2017%2019Z%22%20fill%3D%22%2372a948%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036c0-13%206-23%2019-24-1%2013-7%2022-19%2024Z%22%20fill%3D%22%232c6940%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2042v-9%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Cpath%20d%3D%22M14%2052h36%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Crect%20x%3D%2217%22%20y%3D%2243%22%20width%3D%227%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%2391bd59%22%2F%3E%0A%20%3Crect%20x%3D%2229%22%20y%3D%2240%22%20width%3D%227%22%20height%3D%2211%22%20rx%3D%222%22%20fill%3D%22%235a903d%22%2F%3E%0A%20%3Crect%20x%3D%2241%22%20y%3D%2236%22%20width%3D%227%22%20height%3D%2215%22%20rx%3D%222%22%20fill%3D%22%232c6940%22%2F%3E%0A%3C%2Fsvg%3E%0A" type="image/svg+xml">
 <style>
 :root {
   color-scheme: light;
@@ -148,7 +148,7 @@ footer{margin-block:20px;color:var(--muted);font-size:.875rem}
 <div class="actions"><button type="button" id="compareShortcut" aria-controls="comparePanel">比较 · 0 家</button></div>
 <div class="actions sample-shelf" id="filingSamples" hidden aria-label="可直接查看的年报"></div>
 <h2 id="list-title">每日 20 家</h2>
-<p class="sub">历史估值重点样本 4 家：<a href="#code=000333">美的集团</a>、<a href="#code=600519">贵州茅台</a>、<a href="#code=002032">苏泊尔</a>、<a href="#code=600036">招商银行</a>。每日名单按当前数据轮换，各公司的历史证据覆盖以详情为准。</p>
+<p id="historyFocus" class="sub" hidden>历史估值重点样本 4 家：<a href="#code=000333">美的集团</a>、<a href="#code=600519">贵州茅台</a>、<a href="#code=002032">苏泊尔</a>、<a href="#code=600036">招商银行</a>。每日名单按当前数据轮换，各公司的历史证据覆盖以详情为准。</p>
 <p id="status" role="status"></p>
 <div id="filterReview" hidden></div>
 <div class="actions" id="rankTabs" hidden aria-label="今日榜单">
@@ -205,7 +205,7 @@ footer{margin-block:20px;color:var(--muted);font-size:.875rem}
  <p>演示模式使用虚构数据。可选联网模式由服务器向上游提交股票代码。 查询时会向服务端提交搜索内容；联网查询会向上游发送股票代码。不要输入个人资料或密钥。</p>
  <!-- LOCAL_ADVANCED -->
 </details>
-<footer>公开研究版 v2.38.46 · 修改于 2026-12-03 07:49:43（北京时间）</footer>
+<footer>公开研究版 v2.38.47 · 修改于 2026-12-03 07:53:02（北京时间）</footer>
 <script>
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const get=id=>document.getElementById(id), form=get('filters'), status=get('status'), company=get('company');
@@ -403,7 +403,7 @@ function showRoeHistory(history,hk=false){
 }
 function showRatioHistory(history,loading=false){
  const box=section('历史市赚率','detail-valuation');
- if(!history?.demo)box.append(el('small','历史估值重点样本 4 家：美的集团、贵州茅台、苏泊尔、招商银行。'));
+ if(online&&!history?.demo)box.append(el('small','历史估值重点样本 4 家：美的集团、贵州茅台、苏泊尔、招商银行。'));
  const points=history?.points||[];
  if(history?.coverage){
   const coverage=history.coverage,years=coverage.disclosure_years;
@@ -1271,6 +1271,7 @@ async function load({quiet=false}={}){
   const data=await api('/api/history_list?'+new URLSearchParams({...applied,page}));
   if(id!==listSerial)return;
   online=data.online;page=data.page;dailyDate=data.daily_date;dailyPending=Boolean(data.daily_pending);
+  get('historyFocus').hidden=!online||Boolean(data.demo);
   dailyRetryAt=data.daily_retry_seconds?Date.now()+data.daily_retry_seconds*1000:0;
   demoMode=Boolean(data.demo);get('demoBanner').hidden=!demoMode;
   if(watchMode!==demoMode){watchMode=demoMode;watched=storage.get(watchKey(),{});compareSet.clear();renderWatch();changeComparison();}

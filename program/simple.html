@@ -148,7 +148,7 @@ __ENTRY_LINK__
 <div class="actions"><button type="button" id="compareShortcut" aria-controls="comparePanel">比较 · 0 家</button></div>
 <div class="actions sample-shelf" id="filingSamples" hidden aria-label="可直接查看的年报"></div>
 <h2 id="list-title">每日 20 家</h2>
-<p class="sub">历史估值重点样本 4 家：<a href="#code=000333">美的集团</a>、<a href="#code=600519">贵州茅台</a>、<a href="#code=002032">苏泊尔</a>、<a href="#code=600036">招商银行</a>。每日名单按当前数据轮换，各公司的历史证据覆盖以详情为准。</p>
+<p id="historyFocus" class="sub" hidden>历史估值重点样本 4 家：<a href="#code=000333">美的集团</a>、<a href="#code=600519">贵州茅台</a>、<a href="#code=002032">苏泊尔</a>、<a href="#code=600036">招商银行</a>。每日名单按当前数据轮换，各公司的历史证据覆盖以详情为准。</p>
 <p id="status" role="status"></p>
 <div id="filterReview" hidden></div>
 <div class="actions" id="rankTabs" hidden aria-label="今日榜单">
@@ -348,7 +348,7 @@ function showRoeHistory(history,hk=false){
 }
 function showRatioHistory(history,loading=false){
  const box=section('历史市赚率','detail-valuation');
- if(!history?.demo)box.append(el('small','历史估值重点样本 4 家：美的集团、贵州茅台、苏泊尔、招商银行。'));
+ if(online&&!history?.demo)box.append(el('small','历史估值重点样本 4 家：美的集团、贵州茅台、苏泊尔、招商银行。'));
  const points=history?.points||[];
  if(history?.coverage){
   const coverage=history.coverage,years=coverage.disclosure_years;
@@ -1216,6 +1216,7 @@ async function load({quiet=false}={}){
   const data=await api('/api/history_list?'+new URLSearchParams({...applied,page}));
   if(id!==listSerial)return;
   online=data.online;page=data.page;dailyDate=data.daily_date;dailyPending=Boolean(data.daily_pending);
+  get('historyFocus').hidden=!online||Boolean(data.demo);
   dailyRetryAt=data.daily_retry_seconds?Date.now()+data.daily_retry_seconds*1000:0;
   demoMode=Boolean(data.demo);get('demoBanner').hidden=!demoMode;
   if(watchMode!==demoMode){watchMode=demoMode;watched=storage.get(watchKey(),{});compareSet.clear();renderWatch();changeComparison();}
