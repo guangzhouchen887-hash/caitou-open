@@ -1,23 +1,129 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>菜投 · 公开研究版 v2.38.40 · 修改于 2026-12-02 18:32:03（北京时间）</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%23e8f7da%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036C31%2026%2026%2018%2015%2017c1%2011%206%2017%2017%2019Z%22%20fill%3D%22%2372a948%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036c0-13%206-23%2019-24-1%2013-7%2022-19%2024Z%22%20fill%3D%22%232c6940%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2042v-9%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Cpath%20d%3D%22M14%2052h36%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Crect%20x%3D%2217%22%20y%3D%2243%22%20width%3D%227%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%2391bd59%22%2F%3E%0A%20%3Crect%20x%3D%2229%22%20y%3D%2240%22%20width%3D%227%22%20height%3D%2211%22%20rx%3D%222%22%20fill%3D%22%235a903d%22%2F%3E%0A%20%3Crect%20x%3D%2241%22%20y%3D%2236%22%20width%3D%227%22%20height%3D%2215%22%20rx%3D%222%22%20fill%3D%22%232c6940%22%2F%3E%0A%3C%2Fsvg%3E%0A" type="image/svg+xml">
+<title>菜投 · 公开研究版 v2.38.43 · 修改于 2026-12-02 20:49:50（北京时间）</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%23e8f7da%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036C31%2026%2026%2018%2015%2017c1%2011%206%2017%2017%2019Z%22%20fill%3D%22%2372a948%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036c0-13%206-23%2019-24-1%2013-7%2022-19%2024Z%22%20fill%3D%22%232c6940%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2042v-9%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Cpath%20d%3D%22M14%2052h36%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Crect%20x%3D%2217%22%20y%3D%2243%22%20width%3D%227%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%2391bd59%22%2F%3E%0A%20%3Crect%20x%3D%2229%22%20y%3D%2240%22%20width%3D%227%22%20height%3D%2211%22%20rx%3D%222%22%20fill%3D%22%235a903d%22%2F%3E%0A%20%3Crect%20x%3D%2241%22%20y%3D%2236%22%20width%3D%227%22%20height%3D%2215%22%20rx%3D%222%22%20fill%3D%22%232c6940%22%2F%3E%0A%3C%2Fsvg%3E%0A" type="image/svg+xml">
 <style>
-*{box-sizing:border-box}body{margin:auto;padding:24px;max-width:1000px;font:16px/1.55 system-ui;background:#f5f5f7;color:#1d1d1f}h1{margin:0}h2{margin-top:0}section,details{background:#fff;border-radius:18px;padding:20px;margin:16px 0}small,.muted{color:#545865}form,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}form div{display:flex;gap:10px;flex-wrap:wrap}form details{flex-basis:100%;margin:0;padding:8px 0}form details div{margin:8px 0}form label{display:grid;gap:4px}input,button{font:inherit;padding:8px 12px;border:1px solid #c8ccd2;border-radius:9px;background:white;color:inherit}button{cursor:pointer}button:disabled{cursor:default;opacity:.5}button[type=submit]{background:#1459bd;color:white;border-color:#1459bd}input[type=number]{width:110px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{text-align:left;padding:9px;border-bottom:1px solid #eee}a{color:#1459bd}summary{cursor:pointer}.actions{margin-top:12px}[hidden]{display:none!important}
-.dupont{background:#f5f7fb;border:1px solid #e3e7ee;padding:16px;border-radius:14px;margin:16px 0}.dupont h3{margin:0}.dupont-equation{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}.dupont-term{display:grid;gap:3px;padding:8px 12px;background:white;border-radius:8px}.dupont-term strong{font-size:1.15rem}
-.masthead{padding:24px;border-radius:22px;background:linear-gradient(120deg,#e8f7da,#f8fcf1);border:1px solid #d8eacb}.brand{display:flex;gap:14px;align-items:center}.brand img{width:58px;height:58px}.masthead p{margin:8px 0}.masthead .lead{font-size:1.2rem;font-weight:700}.about p{margin:8px 0}#company>section{padding-inline:12px}
-button[aria-pressed="true"]{border-color:#32784e;background:#e7f3e9;color:#174d32}.search-row{display:flex;gap:8px;flex:1;flex-wrap:wrap;align-items:center}.search-row input{flex:1;min-width:13ch}.overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:10px}.metric-card{background:#f6f9f6;border:1px solid #dce7dc;border-radius:12px;padding:12px;min-width:0}.metric-card>strong{display:block;font-size:1.4rem;font-variant-numeric:tabular-nums}.metric-card summary{font-size:.9rem}.metric-card details{margin:4px 0;padding:0;background:none}td,th{font-variant-numeric:tabular-nums}td.num{text-align:right}.scroll{max-width:100%;overscroll-behavior-inline:contain}.detail-nav{display:flex;gap:6px;flex-wrap:wrap}.detail-nav button{font-size:.88rem}.detail-panel{scroll-margin-top:12px}.data-note,.error{font-size:.9rem;color:#545865}.error{color:#8a422a}.trend-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}.trend-grid>div{min-width:0}.chart{width:100%;display:block;max-height:240px}.sample-shelf{padding:8px 0}footer{margin-block:20px;color:#545865}.research-results section{margin:8px 0;padding:12px 0}.about summary{font-weight:600}
-@media(max-width:600px){body{padding:10px}.masthead,section,details{padding:12px;border-radius:12px}button,input{min-height:44px}.brand img{width:44px;height:44px}.brand h1{font-size:1.55rem}td,th{padding:8px}.research-results section{padding-inline:0}#company{scroll-margin-top:8px}}
-.brand{justify-content:space-between}.brand-name{display:flex;gap:12px;align-items:center}.source-link{font-size:.95rem;font-weight:650;color:#175335;border:1px solid #a9c6ab;border-radius:9px;padding:8px 11px;text-decoration:none;background:#fbfdf9}.overview{grid-template-columns:repeat(3,minmax(0,1fr))}.metric-card>strong{white-space:nowrap}
-@media(max-width:600px){.overview{grid-template-columns:repeat(2,minmax(0,1fr))}.metric-card{padding:9px}.metric-card>strong{font-size:1.18rem}}
-@media(max-width:330px){.overview{grid-template-columns:1fr}.source-link{padding:6px}}
-.chart-readout{display:block;min-height:2.5em;margin:2px 0 8px}.chart-point{cursor:pointer}.chart-point:focus{outline:none;stroke:#175335;stroke-width:2}.trend-notes{margin:6px 0 10px;padding-left:1.2em}.trend-notes li{margin:2px 0}.source-notes p,#detail-source p{margin:5px 0}.source-notes[open],#detail-source details{padding-block:8px}.source-notes details,#detail-source details{margin:6px 0}.valuation-inputs{display:block;margin:4px 0}.operating-alert{margin:10px 0;padding:8px 12px;border-left:3px solid #b56b32;background:#fff3e5}.operating-alert p{margin:4px 0}form .operating-filter{display:flex;align-items:center;gap:8px;margin:8px 0}form .operating-filter input{min-height:auto;width:18px;height:18px}
-
-.detail-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,225px);gap:18px;align-items:start}
-.query-trail{position:sticky;top:16px;grid-column:2;grid-row:1;background:#f2f7ed;border:1px solid #d7e6cd;border-radius:16px;padding:15px;color:#233824}
-.query-trail h3{margin:0 0 6px;font-size:1rem}.query-trail p{margin:0;color:#465b42}.query-trail ol{list-style:none;margin:10px 0 0;padding:0}
-.query-trail li{padding:7px 0;border-top:1px solid #d7e6cd}.query-trail li span{display:block;color:#466046}
-.detail-layout .research-results{grid-column:1;grid-row:1;min-width:0}
-@media(max-width:760px){.detail-layout{display:flex;flex-direction:column}.query-trail{position:static}.detail-layout>*{width:100%}}
+:root {
+  color-scheme: light;
+  --canvas:#f0f5f1; --paper:#fff; --wash:#f4f8f5; --ink:#142b23;
+  --muted:#4b6658; --line:#dbe7de; --accent:#216748; --deep:#103e2b;
+  font-family:Inter,"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0 auto;max-width:1536px;padding:18px clamp(14px,2vw,30px) 30px;background:var(--canvas);color:var(--ink);font-size:16px;line-height:1.6}
+h1,h2,h3,p{margin-block-start:0}
+h1,h2,h3{line-height:1.28;letter-spacing:-.025em}
+h2{font-size:clamp(1.3rem,2.6vw,1.75rem);margin-block-end:12px}
+h3{font-size:1.06rem}
+small,.muted,.data-note{color:var(--muted);font-size:.875rem}
+a{color:var(--accent);text-underline-offset:3px}
+:where(a,button,input,select,summary):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+section,details{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:15px;margin:10px 0;min-width:0}
+summary{cursor:pointer;font-weight:650}
+details>summary+p{margin-block-start:12px}
+.masthead{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:7px 16px;border-radius:12px;background:var(--deep);color:#fff;padding:11px 16px;margin-block-end:10px}
+.brand,.brand-name{display:flex;align-items:center;gap:14px}
+.brand{display:contents}.brand-name{grid-column:1;grid-row:1}.source-link{grid-column:3;grid-row:1;justify-self:end}
+.brand img{width:34px;height:34px}
+.brand h1{margin:0;font-size:1.55rem;font-weight:720;letter-spacing:.055em}
+.masthead p{grid-column:1/-1;margin:0;color:#d6eadd}
+.masthead .lead{grid-column:2;grid-row:1;font-size:.9rem}
+.masthead a{color:#e2f3e8}
+.source-link{border:1px solid #69927e;border-radius:8px;padding:7px 11px;text-decoration:none;font-size:.875rem;white-space:nowrap}
+.masthead :focus-visible{outline-color:#d5f7dd}
+form,.actions,.search-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+form{margin-bottom:8px}
+form div{display:flex;gap:9px;flex-wrap:wrap}
+form details{flex-basis:100%;margin:0;padding:10px 14px;background:var(--wash)}
+form details div{margin:10px 0}
+form label{display:grid;gap:4px;font-size:.875rem;color:var(--muted)}
+.search-row{flex:1}
+.search-row input{flex:1;min-width:13ch}
+button,input,select{font:inherit;min-height:40px;border:1px solid #c9dccd;border-radius:8px;padding:7px 11px;background:var(--paper);color:var(--ink)}
+button{cursor:pointer;font-size:.9rem;font-weight:620}
+button:not(:disabled):hover{background:#eaf3ed;border-color:#8fb49c}
+button:disabled{cursor:default;opacity:.55}
+button[type=submit]{background:var(--accent);border-color:var(--accent);color:#fff}
+button[type=submit]:not(:disabled):hover{background:var(--deep);border-color:var(--deep)}
+button[aria-pressed="true"]{background:#e2f0e7;border-color:#8bb69a;color:var(--deep)}
+input[type=number]{width:110px}
+input::placeholder{color:#557063}
+form .operating-filter{display:flex;gap:8px;align-items:center;margin-block:8px}
+form .operating-filter input{min-height:auto;width:18px;height:18px;accent-color:var(--accent)}
+.actions{margin-block:8px}
+#list-title{margin-block:10px 3px}
+#status{color:var(--muted);font-size:.9rem;margin-block-end:14px}
+#rankTabs{padding:7px;background:var(--wash);border:1px solid var(--line);border-radius:10px;gap:6px}
+#rankTabs label{font-size:.875rem}
+.sample-shelf{margin:12px 0}
+.scroll{max-width:100%;overflow:auto;overscroll-behavior-inline:contain}
+table{border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:.9rem}
+td,th{text-align:left;padding:7px 9px;border-bottom:1px solid #e6eee8}
+th{background:var(--wash);color:#365548;font-weight:670}
+tbody tr:hover{background:#f7faf8}
+td.num{text-align:right}
+td button{min-height:0;padding:3px 7px}
+#company>h2{margin-block-end:6px}
+.detail-nav{display:flex;gap:6px;flex-wrap:wrap;margin-block:8px 10px;padding-block-end:8px;border-bottom:1px solid var(--line)}
+.detail-nav button{min-height:34px;padding:5px 9px;font-size:.875rem}
+.detail-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(165px,190px);gap:0 12px;align-items:start}
+.detail-layout .research-results{display:contents}
+.detail-layout .research-results>*{grid-column:1/-1;min-width:0}
+.detail-layout .research-results>div:first-child{grid-column:1;grid-row:1}
+.detail-layout .research-results>div[hidden]{display:none!important}
+.research-results section{margin:6px 0;padding:9px 0;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.research-results>div:first-child section{padding-block-start:0}
+.detail-panel{scroll-margin-top:12px}
+.query-trail{grid-column:2;grid-row:1;background:var(--wash);border:1px solid var(--line);border-radius:10px;padding:10px}
+.query-trail h3,.query-trail p{margin:0}
+.query-trail p{color:var(--muted);font-size:.875rem;font-variant-numeric:tabular-nums}
+.query-trail ol{list-style:none;margin:9px 0 0;padding:0}
+.query-trail li{padding:7px 0;border-top:1px solid var(--line);font-size:.875rem}
+.query-trail li span{display:block;color:var(--muted)}
+.overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.metric-card,.dupont{background:var(--wash);border:1px solid var(--line);border-radius:9px;padding:9px;min-width:0}
+.metric-card>strong{display:block;font-size:clamp(1.15rem,2.4vw,1.43rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.metric-card summary{font-size:.875rem}
+.metric-card details{margin:4px 0;padding:0;background:none;border:0}
+.dupont{margin:10px 0}
+.dupont h3,.dupont p:last-child{margin-bottom:0}
+.dupont-equation{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+.dupont-term{display:grid;gap:3px;padding:8px 12px;background:var(--paper);border-radius:8px}
+.dupont-term strong{font-size:1.15rem}
+.error{color:#8a422a;font-size:.9rem}
+.operating-alert{margin:10px 0;padding:8px 12px;border-left:3px solid #b56b32;background:#fff3e5}
+.operating-alert p,.source-notes p,#detail-source p,.about p{margin:5px 0}
+.source-notes details,#detail-source details{margin:7px 0;padding:8px 10px}
+.trend-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+.trend-grid>div{min-width:0}
+.chart{width:100%;display:block;max-height:240px}
+.chart-readout{display:block;min-height:2.5em;margin:2px 0 8px}
+.chart-point{cursor:pointer}.chart-point:focus{outline:none;stroke:var(--accent);stroke-width:2}
+.trend-notes{margin:6px 0 10px;padding-left:1.2em}.trend-notes li{margin:2px 0}
+.valuation-inputs{display:block;margin:4px 0}
+footer{margin-block:20px;color:var(--muted);font-size:.875rem}
+@media(max-width:760px){
+ body{padding:10px 10px 24px}
+ .detail-layout{display:flex;flex-direction:column;gap:7px}
+ .detail-layout .research-results>*{width:100%}.query-trail{width:100%}
+ .query-trail ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+}
+@media(max-width:520px){
+ section,details{padding:10px;border-radius:10px}
+ .masthead{grid-template-columns:minmax(0,1fr) auto;padding:9px 10px}
+ .masthead .source-link{grid-column:2}
+ .masthead .lead{grid-column:1/-1;grid-row:2}
+ .brand h1{font-size:1.45rem}
+ .brand img{width:30px;height:30px}
+ button,input,select{min-height:44px}
+ .search-row{display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .search-row select{grid-column:1/-1;justify-self:start}
+ .search-row input{min-width:0;width:100%}
+ #resetQuery{grid-column:1/-1;justify-self:start}
+ .overview{grid-template-columns:repeat(2,minmax(0,1fr))}
+ td,th{padding:8px}
+}
+@media(max-width:340px){.overview{grid-template-columns:1fr}.query-trail ol{grid-template-columns:1fr}}
 </style>
 <header class="masthead">
  <div class="brand"><div class="brand-name"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%23e8f7da%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036C31%2026%2026%2018%2015%2017c1%2011%206%2017%2017%2019Z%22%20fill%3D%22%2372a948%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036c0-13%206-23%2019-24-1%2013-7%2022-19%2024Z%22%20fill%3D%22%232c6940%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2042v-9%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Cpath%20d%3D%22M14%2052h36%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Crect%20x%3D%2217%22%20y%3D%2243%22%20width%3D%227%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%2391bd59%22%2F%3E%0A%20%3Crect%20x%3D%2229%22%20y%3D%2240%22%20width%3D%227%22%20height%3D%2211%22%20rx%3D%222%22%20fill%3D%22%235a903d%22%2F%3E%0A%20%3Crect%20x%3D%2241%22%20y%3D%2236%22%20width%3D%227%22%20height%3D%2215%22%20rx%3D%222%22%20fill%3D%22%232c6940%22%2F%3E%0A%3C%2Fsvg%3E%0A" alt="" width="58" height="58"><h1>菜投</h1></div><a class="source-link" href="https://github.com/guangzhouchen887-hash/caitou-open" target="_blank" rel="noopener noreferrer">GitHub 源码</a></div>
@@ -25,27 +131,6 @@ button[aria-pressed="true"]{border-color:#32784e;background:#e7f3e9;color:#174d3
  <p id="demoBanner" hidden><strong>离线演示 · 全部数据为虚构示例</strong>。可以切换三榜，或搜索「青禾制造」看完整详情。</p>
 
 </header>
-<details class="box" id="prBacktest">
- <summary>研究回测 · 低市赚率股票，什么时候卖？</summary>
- <p><strong>这四批样本里，达到 1.00 卖出的个股胜率从 56.1% 升到 61.2%，平均三年组合收益却从 27.72% 降到 21.46%。四批最深回撤从 23.69% 收窄到 16.60%。</strong></p>
- <p>初始市赚率 0.50–0.60。同批股票等权建仓，达到阈值后卖出并持现金，或固定持有三年。以下为 2019–2022 年四个沪深 A 股建仓批次的历史对照。</p>
- <div style="overflow-x:auto"><table>
- <thead><tr><th scope="col">卖法</th><th scope="col">四批三年累计收益的算术平均</th><th scope="col">四批最深回撤</th><th scope="col">年化收益／回撤比（各批中位数）</th></tr></thead>
- <tbody>
- <tr><td>市赚率达到 1.00</td><td>+21.46%</td><td>−16.60%</td><td>0.404</td></tr>
- <tr><td>市赚率达到 1.20</td><td>+24.01%</td><td>−19.51%</td><td>0.488</td></tr>
- <tr><td>持有三年</td><td>+27.72%</td><td>−23.69%</td><td>0.126</td></tr>
- </tbody></table></div>
- <p>累计收益列为三年累计收益，未年化，各批也未连续复利。收益／回撤比先用每批年化收益除以该批最大回撤绝对值，再取四批中位数。实际账户收益会受成交价格、税费和持仓调整影响。</p>
- <details><summary>查看逐年结果与计算口径</summary>
- <p>2019 年（83 笔）：+50.10% / +53.73% / +91.50%。2020 年（45 笔）：+17.86% / +23.30% / +13.36%。2021 年（34 笔）：+13.19% / +15.68% / +2.51%。2022 年（52 笔）：+4.70% / +3.32% / +3.51%。</p>
- <p>合计个股胜率：1.00 卖出 61.2%（131/214），1.20 卖出 59.3%（127/214），持有三年 56.1%（120/214）。</p>
- <p>按已完成的持有窗口，2019 年批与 2022 年批互不重叠。2019 年持有收益领先，2022 年由 1.00 卖法领先。完整上市与退市名单、财报原始版本和六批互不重叠验证，仍待补齐。</p>
- <p>顺序与上表一致。统一用下一交易日收盘价模拟成交，计入已收录分红送转和模拟成本。214 条是公司与建仓年份的组合，部分公司重复出现。部分持有窗口重叠，财报原始版本和退市覆盖尚未逐一核实。</p>
- <p>因子探索中，样本内胜率最高的 1.00 卖法为 74.4%（29/39）；该组合 2022 年收益 +0.08%，同卖法基准 +4.70%。按收益与胜率名次等权，综合最高的 1.20 卖法为 69.0%（40/58），附加条件为五年平均 ROE ≥15%、前三季累计归母利润同比未降、最新单季扣非同比未降。它仍待独立历史版本和样本检验。</p>
- </details>
-</details>
-
 <section aria-labelledby="list-title">
 <form id="filters">
  <div class="search-row"><select id="searchMarket" aria-label="按名称查询的市场"><option value="">A 股</option><option value="HK">港股（含 H 股）</option></select><input id="q" aria-label="股票代码或公司名称" placeholder="公司名称或股票代码（如 00700.HK）" maxlength="80" autocomplete="off">
@@ -83,6 +168,27 @@ button[aria-pressed="true"]{border-color:#32784e;background:#e7f3e9;color:#174d3
  <div id="compareResults" aria-live="polite"></div>
 </section>
 <section id="watchPanel" aria-label="本机观察名单"></section>
+<details class="box" id="prBacktest">
+ <summary>研究回测 · 低市赚率股票，什么时候卖？</summary>
+ <p><strong>这四批样本里，达到 1.00 卖出的个股胜率从 56.1% 升到 61.2%，平均三年组合收益却从 27.72% 降到 21.46%。四批最深回撤从 23.69% 收窄到 16.60%。</strong></p>
+ <p>初始市赚率 0.50–0.60。同批股票等权建仓，达到阈值后卖出并持现金，或固定持有三年。以下为 2019–2022 年四个沪深 A 股建仓批次的历史对照。</p>
+ <div style="overflow-x:auto"><table>
+ <thead><tr><th scope="col">卖法</th><th scope="col">四批三年累计收益的算术平均</th><th scope="col">四批最深回撤</th><th scope="col">年化收益／回撤比（各批中位数）</th></tr></thead>
+ <tbody>
+ <tr><td>市赚率达到 1.00</td><td>+21.46%</td><td>−16.60%</td><td>0.404</td></tr>
+ <tr><td>市赚率达到 1.20</td><td>+24.01%</td><td>−19.51%</td><td>0.488</td></tr>
+ <tr><td>持有三年</td><td>+27.72%</td><td>−23.69%</td><td>0.126</td></tr>
+ </tbody></table></div>
+ <p>累计收益列为三年累计收益，未年化，各批也未连续复利。收益／回撤比先用每批年化收益除以该批最大回撤绝对值，再取四批中位数。实际账户收益会受成交价格、税费和持仓调整影响。</p>
+ <details><summary>查看逐年结果与计算口径</summary>
+ <p>2019 年（83 笔）：+50.10% / +53.73% / +91.50%。2020 年（45 笔）：+17.86% / +23.30% / +13.36%。2021 年（34 笔）：+13.19% / +15.68% / +2.51%。2022 年（52 笔）：+4.70% / +3.32% / +3.51%。</p>
+ <p>合计个股胜率：1.00 卖出 61.2%（131/214），1.20 卖出 59.3%（127/214），持有三年 56.1%（120/214）。</p>
+ <p>按已完成的持有窗口，2019 年批与 2022 年批互不重叠。2019 年持有收益领先，2022 年由 1.00 卖法领先。完整上市与退市名单、财报原始版本和六批互不重叠验证，仍待补齐。</p>
+ <p>顺序与上表一致。统一用下一交易日收盘价模拟成交，计入已收录分红送转和模拟成本。214 条是公司与建仓年份的组合，部分公司重复出现。部分持有窗口重叠，财报原始版本和退市覆盖尚未逐一核实。</p>
+ <p>因子探索中，样本内胜率最高的 1.00 卖法为 74.4%（29/39）；该组合 2022 年收益 +0.08%，同卖法基准 +4.70%。按收益与胜率名次等权，综合最高的 1.20 卖法为 69.0%（40/58），附加条件为五年平均 ROE ≥15%、前三季累计归母利润同比未降、最新单季扣非同比未降。它仍待独立历史版本和样本检验。</p>
+ </details>
+</details>
+
 <details class="about">
  <summary>关于菜投与周期股提醒</summary>
  <p>菜投是「菜鸟投资」。我也喜欢电影《阳光普照》里的「菜头」。写这个工具时，我是个穷逼大学生，炒股一年收益率 −10%。</p>
@@ -98,7 +204,7 @@ button[aria-pressed="true"]{border-color:#32784e;background:#e7f3e9;color:#174d3
  <p>演示模式使用虚构数据。可选联网模式由服务器向上游提交股票代码。 查询时会向服务端提交搜索内容；联网查询会向上游发送股票代码。不要输入个人资料或密钥。</p>
  <!-- LOCAL_ADVANCED -->
 </details>
-<footer>公开研究版 v2.38.40 · 修改于 2026-12-02 18:32:03（北京时间）</footer>
+<footer>公开研究版 v2.38.43 · 修改于 2026-12-02 20:49:50（北京时间）</footer>
 <script>
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const get=id=>document.getElementById(id), form=get('filters'), status=get('status'), company=get('company');
@@ -740,7 +846,18 @@ async function show(code,{name=code, updateLink=true}={}){
  let historical=savedHistory?.points?.length?savedHistory:archivedHistory||savedHistory, historyLoading=false;
  const drivers=el('div');
  if(!hk)blocks.overview.after(drivers);
- function render(){renderFinancials(blocks,snapshot,main?.rows?.length?main:filings||main,mainLoading);}
+ function render(){
+  const available=main?.rows?.length?main:filings||main;
+  renderFinancials(blocks,snapshot,available,mainLoading);
+  if(!hk&&filings?.rows?.length&&!main?.rows?.length){
+   const row=filings.rows[0], summary=el('div');summary.className='dupont';
+   summary.append(el('h3','最新基础财报'),
+    el('p',row.period+' · '+filings.source+' · 披露日期 '+(row.ann||'未提供')),
+    el('p','累计营收 '+amount(row.revenue)+' 亿元 · 累计归母净利润 '+amount(row.profit)+' 亿元'+
+         (numeric(row.roe)?' · 加权 ROE '+metric(row.roe)+'%':'')));
+   blocks.overview.prepend(summary);
+  }
+ }
  function renderHistory(){
   if(hk)return;
   blocks.valuation.replaceChildren(showRatioHistory(historical,historyLoading));

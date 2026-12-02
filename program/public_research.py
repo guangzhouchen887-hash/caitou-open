@@ -546,15 +546,15 @@ def statements(sec, table, dates):
     return rows
 
 
-def fetch_indicators(sec, *, use_akshare=True):
+def fetch_indicators(sec, *, use_akshare=True, page_size=50, pages=2):
     fields='SECUCODE,CURRENCY,REPORT_DATE,NOTICE_DATE,UPDATE_DATE,PARENTNETPROFIT,KCFJCXSYJLR,ROEJQ,TOTALOPERATEREVE'
     raw=[]
     # The upstream can reject a larger page even when the records are available.
-    for page in (1, 2):
+    for page in range(1,pages+1):
         try:
             response=json.loads(read_public('https://datacenter-web.eastmoney.com/api/data/v1/get',{
                 'reportName':'RPT_F10_FINANCE_MAINFINADATA','columns':fields,'filter':f'(SECUCODE="{sec}")',
-                'pageSize':50,'pageNumber':page,'sortColumns':'REPORT_DATE','sortTypes':-1}))
+                'pageSize':page_size,'pageNumber':page,'sortColumns':'REPORT_DATE','sortTypes':-1}))
             result=response.get('result') or {}
             rows=result.get('data') or []
             if not isinstance(rows,list) or not rows:
@@ -575,7 +575,7 @@ def fetch_filings(sec):
     from daily_companies import beijing_day
     from cycle_risk import fetch_rows
     day=beijing_day().isoformat()
-    indicators=fetch_indicators(sec,use_akshare=False)
+    indicators=fetch_indicators(sec,use_akshare=False,page_size=20,pages=1)
     try:
         rows=known(indicators,day,strict=True)
     except ReportConflict:
@@ -648,7 +648,7 @@ def fetch_analysis(sec, history=False, overview=False):
 
     with ThreadPoolExecutor(max_workers=5) as pool:
         quote_job = pool.submit(safe,lambda:market_quote(sec,today),{})
-        indicators=fetch_indicators(sec)
+        indicators=fetch_indicators(sec,pages=2 if history else 1)
         current = known(indicators,day,strict=True)
         periods = sorted(current,reverse=True)
         if not periods:

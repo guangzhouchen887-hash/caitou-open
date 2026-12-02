@@ -334,8 +334,8 @@ class FastFilingTests(unittest.TestCase):
             data=fetch_filings('002027.SZ')
             self.assertEqual(data['rows'],[basic])
             self.assertEqual(data['research'],{})
-            indicators.assert_called_once_with('002027.SZ',use_akshare=False)
-            fallback.assert_not_called()
+        indicators.assert_called_once_with('002027.SZ',use_akshare=False,page_size=20,pages=1)
+        fallback.assert_not_called()
 
     def test_income_fallback_does_not_fabricate_roe_or_wrong_company(self):
         from unittest.mock import patch
