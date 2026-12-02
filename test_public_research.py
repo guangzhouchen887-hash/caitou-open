@@ -11,6 +11,28 @@ from public_research import (current_ratio, dual_roe_diagnosis, dupont_reports, 
 
 
 class PublicResearchTests(unittest.TestCase):
+    def test_history_never_backdates_a_vendor_snapshot_without_version_date(self):
+        reports = normalize([dict(SECUCODE='600111.SH', REPORT_DATE=f'{year}-12-31',
+                                   NOTICE_DATE=f'{year+1}-04-20', ROEJQ=20)
+                             for year in range(2020,2025)],'600111.SH',{'roe':'ROEJQ'})
+        result = historical_ratio(reports,[{'date':'2025-06-30','value':15}],date(2026,12,3))
+        self.assertFalse(result['coverage']['disclosure_years'])
+        self.assertIsNone(result['points'][0]['ratio'])
+        self.assertTrue(all('未给出版本日期' in row['reason'] for row in result['points'][0]['roe_missing']))
+
+    def test_supor_uses_revised_comparison_after_publication_and_moutai_has_original_coverage(self):
+        from disclosed_roe import disclosed_roe
+        from public_research import historical_roe_inputs
+        supor=disclosed_roe('002032.SZ')
+        before,_=historical_roe_inputs([],supor,'2019-03-28')
+        after,_=historical_roe_inputs([],supor,'2019-03-29')
+        self.assertEqual(next(row['roe'] for row in before if row['period']=='2017-12-31'),26.87)
+        self.assertEqual(next(row['roe'] for row in after if row['period']=='2017-12-31'),26.15)
+        series=historical_ratio([], [{'date':'2025-06-30','value':20}],date(2026,12,3),
+                                filings=disclosed_roe('600519.SH'))
+        self.assertAlmostEqual(series['points'][0]['roe'],32.356)
+        self.assertEqual(series['coverage']['verified_roe_points'],1)
+
     def test_midea_uses_original_filings_before_later_vendor_refresh(self):
         from disclosed_roe import disclosed_roe
         originals = disclosed_roe('000333.SZ')

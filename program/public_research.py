@@ -47,9 +47,14 @@ def normalize(raw, sec, fields):
                                 for key in ('REPORT_DATE', 'NOTICE_DATE', 'UPDATE_DATE')]
         if not iso_day(period) or not iso_day(ann) or period > ann:
             continue
-        available = max(ann, revised) if iso_day(revised) else ann
+        updated = revised if iso_day(revised) else None
+        floor = max(ann,updated) if updated else None
+        # Existing current-report computations use the conservative earliest date
+        # for this provider row. Historical ROE distinguishes it from a dated filing.
+        available = floor or ann
         row = dict(period=period, ann=ann, available_at=available, source=SOURCE,
-                   provider_updated_at=revised if iso_day(revised) else None)
+                   provider_updated_at=updated, snapshot_not_before=floor,
+                   date_basis='provider' if floor else 'unverified')
         row.update({key: number(item.get(field)) for key, field in fields.items()})
         key = (period, available)
         if key in rows and rows[key] != row:
@@ -243,7 +248,12 @@ def historical_roe_inputs(indicators, filings, day):
         # Where an original is documented, prefer its independently dated version
         # over a vendor refresh whose revision history the vendor does not supply.
         try:
-            candidates = official or vendor
+            dated_vendor = [
+                {**row,'available_at':row['snapshot_not_before']}
+                if 'snapshot_not_before' in row else row
+                for row in vendor if row.get('date_basis')!='unverified'
+            ]
+            candidates = official or dated_vendor
             current = known(candidates, day, strict=True).get(period)
             if current and any(row['available_at'] == current['available_at']
                                and row.get('roe') != current.get('roe') for row in candidates):
@@ -253,10 +263,11 @@ def historical_roe_inputs(indicators, filings, day):
             continue
         if current and current.get('roe') is not None:
             inputs.append({key:current[key] for key in
-                           ('period','roe','ann','available_at','source','source_url','provider_updated_at') if key in current})
+                           ('period','roe','ann','available_at','source','source_url','provider_updated_at','date_basis') if key in current})
         else:
             reason = ('该期财报缺少加权 ROE' if current else
-                      '只有行情日之后更新的供应商记录，缺少当时可核对的版本' if vendor else
+                      '供应商未给出版本日期，原公告待核对' if vendor and not dated_vendor else
+                      '供应商保守时点在行情日当天或之后，原公告待核对' if vendor else
                       '未收录行情日前可核对的年报')
             missing.append({'period':period,'reason':reason})
     return inputs, missing
@@ -311,7 +322,12 @@ def historical_ratio(indicators, values, today, *, filings=()):
             point.update(pe_change=(pe-previous['pe'])/previous['roe'],
                          roe_change=pe/roe-pe/previous['roe'])
         points.append(point)
+    covered_years = sorted({row['period'][:4] for row in filings})
+    verified = sum(point['ratio'] is not None and all(row.get('date_basis')=='filing'
+                   for row in point['roe_years']) for point in points)
     return {'points':points,'source':points[-1]['pe_source'] if points else '',
+            'coverage':{'disclosure_years':covered_years,'verified_roe_points':verified,
+                        'provider_roe_points':sum(point['ratio'] is not None for point in points)-verified},
             'note':'每个季度末月份取来源最后一个有记录的工作日。ROE使用行情日前可核对的年度财报版本。已披露财报期仅说明当时可见范围；历史PE来源未提供对应利润的具体财报期。'}
 
 
@@ -654,8 +670,10 @@ def fetch_history_values(sec):
     return ak.stock_zh_valuation_baidu(symbol=sec[:6],indicator='市盈率(TTM)',period='近五年').to_dict('records')
 
 
-def unavailable_history():
-    return {'points':[],'reason':'上游未返回历史估值，可以重试此模块','state':'upstream_unavailable'}
+def unavailable_history(sec=None):
+    years = sorted({row['period'][:4] for row in disclosed_roe(sec)})
+    return {'points':[],'reason':'上游未返回历史估值，可以重试此模块','state':'upstream_unavailable',
+            'coverage':{'disclosure_years':years,'verified_roe_points':0,'provider_roe_points':0}}
 
 
 def fetch_history(sec):
@@ -669,8 +687,8 @@ def fetch_history(sec):
             except (OSError,ValueError,TypeError,ImportError):
                 reports=[]
             result=historical_ratio(reports,prices.result(),beijing_day(),filings=disclosed_roe(sec))
-        except (OSError,ValueError,TypeError,KeyError,IndexError):
-            result=unavailable_history()
+        except (OSError,ValueError,TypeError,KeyError,IndexError,ImportError):
+            result=unavailable_history(sec)
     if not result['points'] and 'reason' not in result:
         result.update(reason='历史行情源未收录可用于比较的正TTM PE观测值',state='history_unavailable')
     return {'rows':[],'research':{'history':result}}
@@ -733,7 +751,7 @@ def fetch_analysis(sec, history=False, overview=False):
               'history':None}
     if historical_job:
         values=historical_job.result()
-        research['history']=historical_ratio(indicators,values,today,filings=disclosed_roe(sec)) if values is not None else unavailable_history()
+        research['history']=historical_ratio(indicators,values,today,filings=disclosed_roe(sec)) if values is not None else unavailable_history(sec)
     if history or overview:
         cash_now=safe(lambda:known(cash,day,strict=True),{})
         research['overview']=research_overview(current,balances_now,cash_now,ratio,day,last_announced(indicators,day,annual=True))

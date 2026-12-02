@@ -348,6 +348,12 @@ function showRoeHistory(history,hk=false){
 function showRatioHistory(history,loading=false){
  const box=section('历史市赚率','detail-valuation');
  const points=history?.points||[];
+ if(history?.coverage){
+  const coverage=history.coverage,years=coverage.disclosure_years;
+  box.append(el('p',years.length?
+   '本公司已核对 '+years.length+' 个报告年度（'+years.join('、')+'）。'+coverage.verified_roe_points+' 个点的五年 ROE 全部可追溯到公告，'+coverage.provider_roe_points+' 个点含供应商记录。':
+   '本公司尚未完成原公告核对。现有计算使用带日期的供应商记录，缺少历史版本的报告期会留空。'));
+ }
  if(!points.length){
   if(!loading)box.append(el('p',history?.reason||'暂无可核对的历史估值记录。'));
   return box;
@@ -368,8 +374,8 @@ function showRatioHistory(history,loading=false){
    el('p','TTM PE 来源 '+(p.pe_source||history.source||'快照')+' · 对应利润报告期 '+(p.pe_report_date||'来源未披露')),
    ...(p.latest_visible_report_date&&p.report_date&&p.report_date!==p.latest_visible_report_date?
      [el('small','上游保留且当时可用的最新版本报告期 '+p.report_date)] : []),
-   samples.length?scrollTable(['年报期','加权 ROE %','公告日','版本可用日','供应商更新日','来源'],
-    samples.map(y=>[y.period,metric(y.roe),y.ann,y.available_at,y.provider_updated_at||'—',
+   samples.length?scrollTable(['年报期','加权 ROE %','公告日','采用日期及依据','供应商更新日','来源'],
+    samples.map(y=>[y.period,metric(y.roe),y.ann||'未核对',y.available_at+(y.date_basis==='provider'?'（供应商保守时点）':y.date_basis==='filing'?'（公告证据）':''),y.provider_updated_at||'—',
      safeSource(y.source_url,y.source)||y.source])):
     el('p','此历史记录未收录逐年 ROE 原值。'),
    ...(p.roe_missing||[]).map(item=>el('p',[item.period,item.reason].filter(Boolean).join(' · '))));
@@ -862,7 +868,7 @@ async function show(code,{name=code, updateLink=true}={}){
     historical=series;
     if(main){main.research.history=series;detailsCache.set(code,main);}
    }else if(!historical?.points?.length){
-    historical={reason:series?.reason||'上游暂无可用历史估值。'};
+    historical={...series,reason:series?.reason||'上游暂无可用历史估值。'};
    }
    historyStatus.textContent=data.stale?'更新未完成，显示 '+(shortTime(data.checked_at||data.fetched)||'上次')+' 的历史结果。'+(data.refresh_error||''):
     !series?.points?.length&&historical?.points?.length?'本次未取得历史估值，已保留上次结果。':'';

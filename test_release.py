@@ -119,6 +119,9 @@ class ReleaseTests(unittest.TestCase):
                 try:
                     url=f'http://127.0.0.1:{server.server_port}'
                     opener=build_opener(ProxyHandler({}))
+                    with opener.open(url+'/healthz',timeout=3) as response:
+                        health=json.load(response)
+                        self.assertEqual(health,{'ok':True,'mode':'demo','version':hosted.VERSION_LABEL})
                     with opener.open(url+'/',timeout=3) as response:
                         home=response.read().decode()
                         self.assertIn(hosted.VERSION_LABEL,home)
