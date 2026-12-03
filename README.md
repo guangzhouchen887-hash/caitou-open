@@ -80,6 +80,7 @@ python -B hosted.py --real
 <summary>部署、查询限额和回归测试</summary>
 
 - 部署配置见 [Dockerfile](Dockerfile) 和 [render.yaml](render.yaml)。`CAITOU_ENABLE_AKSHARE=1` 启用免费联网，`CAITOU_PUBLIC_SNAPSHOT` 可指定获准发布的 JSON 快照，健康检查入口是 `/healthz`。
+- [线上冒烟检查](.github/workflows/live-history.yml) 每天北京时间 08:17 检查四家重点样本，也可从 GitHub Actions 手动运行。每家至少应有 20 个可计算点，且所有可计算点的五年 ROE 都应能追溯到公告。基线是每家 21 个点，预留一个点给行情缺期。
 - 线上未命中缓存的手动查询受每 IP 每分钟 20 次、滚动 24 小时 200 次限制。缓存命中、样本进度和内置档案不计入这项限额。上游失败后通常至少等五分钟才重试。
 - 复现离线演示和运行测试的命令如下。
 
