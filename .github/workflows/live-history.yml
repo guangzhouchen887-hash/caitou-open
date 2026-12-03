@@ -17,4 +17,5 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - run: python -B check_disclosed_roe_catalog.py
       - run: python -B smoke_live_history.py

@@ -1,5 +1,7 @@
 # 菜投 · A 股基本面研究工具
 
+[![线上历史巡检](https://github.com/guangzhouchen887-hash/caitou-open/actions/workflows/live-history.yml/badge.svg)](https://github.com/guangzhouchen887-hash/caitou-open/actions/workflows/live-history.yml)
+
 **用市赚率看估值，用杜邦拆解看 ROE 从哪来。**
 
 搜一家公司，把当前估值、历史变化和盈利质量放在同一页看。关键指标可以展开核对行情日期、财报期和计算原值。

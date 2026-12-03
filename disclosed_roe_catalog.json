@@ -1,0 +1,423 @@
+{
+  "schema_version": 1,
+  "companies": {
+    "000333.SZ": [
+      {
+        "period": "2016-12-31",
+        "ann": "2017-03-31",
+        "available_at": "2017-03-31",
+        "roe": 26.88,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://disc.static.szse.cn/disc/disk01/finalpage/2017-03-31/de0f0d93-7f68-400d-9216-b9d0adc31dc0.PDF",
+        "conflict": false
+      },
+      {
+        "period": "2017-12-31",
+        "ann": "2018-03-31",
+        "available_at": "2018-03-31",
+        "roe": 25.88,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2018-03-31/1204557296.PDF#page=196",
+        "conflict": false
+      },
+      {
+        "period": "2018-12-31",
+        "ann": "2019-04-20",
+        "available_at": "2019-04-20",
+        "roe": 25.66,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2019-04-20/1206062041.PDF",
+        "conflict": false
+      },
+      {
+        "period": "2019-12-31",
+        "ann": "2020-04-30",
+        "available_at": "2020-04-30",
+        "roe": 26.43,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://disc.static.szse.cn/disc/disk02/finalpage/2020-04-30/598d347a-310a-416b-b8b6-172f29a6f974.PDF#page=8",
+        "conflict": false
+      },
+      {
+        "period": "2020-12-31",
+        "ann": "2021-04-30",
+        "available_at": "2021-04-30",
+        "roe": 24.95,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2021-04-30/1209870402.PDF#page=127",
+        "conflict": false
+      },
+      {
+        "period": "2021-12-31",
+        "ann": "2022-04-30",
+        "available_at": "2022-04-30",
+        "roe": 24.09,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://disc.static.szse.cn/disc/disk03/finalpage/2022-04-30/78bd6668-e076-4968-83a7-9c3155f4f3c2.PDF#page=9",
+        "conflict": false
+      },
+      {
+        "period": "2022-12-31",
+        "ann": "2023-04-29",
+        "available_at": "2023-04-29",
+        "roe": 22.21,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2023-04-29/1216694955.PDF#page=4",
+        "conflict": false
+      },
+      {
+        "period": "2023-12-31",
+        "ann": "2024-03-28",
+        "available_at": "2024-03-28",
+        "roe": 22.23,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2024-03-28/1219429369.PDF#page=4",
+        "conflict": false
+      },
+      {
+        "period": "2024-12-31",
+        "ann": "2025-03-29",
+        "available_at": "2025-03-29",
+        "roe": 21.29,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2025-03-29/1222951198.PDF#page=4",
+        "conflict": false
+      },
+      {
+        "period": "2025-12-31",
+        "ann": "2026-03-31",
+        "available_at": "2026-03-31",
+        "roe": 19.7,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2026-03-31/1225065145.PDF#page=276",
+        "conflict": false
+      }
+    ],
+    "600519.SH": [
+      {
+        "period": "2016-12-31",
+        "ann": "2017-04-15",
+        "available_at": "2017-04-15",
+        "roe": 24.44,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2017-04-15/1203301658.PDF",
+        "conflict": false
+      },
+      {
+        "period": "2017-12-31",
+        "ann": "2018-03-28",
+        "available_at": "2018-03-28",
+        "roe": 32.95,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://vip.stock.finance.sina.com.cn/corp/view/vCB_AllBulletinDetail.php?id=4160557&stockid=600519",
+        "conflict": false
+      },
+      {
+        "period": "2018-12-31",
+        "ann": "2019-03-29",
+        "available_at": "2019-03-29",
+        "roe": 34.46,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2019-03-29/1205958206.PDF",
+        "conflict": false
+      },
+      {
+        "period": "2019-12-31",
+        "ann": "2020-04-22",
+        "available_at": "2020-04-22",
+        "roe": 33.09,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2020-04-22/1207552562.PDF#page=5",
+        "conflict": false
+      },
+      {
+        "period": "2020-12-31",
+        "ann": "2021-03-31",
+        "available_at": "2021-03-31",
+        "roe": 31.41,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2021-03-31/600519_20210331_3.pdf#page=3",
+        "conflict": false
+      },
+      {
+        "period": "2021-12-31",
+        "ann": "2022-03-31",
+        "available_at": "2022-03-31",
+        "roe": 29.9,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://wwwhy.moutai.com.cn/mtgf/articleFileDir/2022-03/31/526940.pdf#page=3",
+        "conflict": false
+      },
+      {
+        "period": "2022-12-31",
+        "ann": "2023-03-31",
+        "available_at": "2023-03-31",
+        "roe": 30.26,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2023-03-31/1216281757.PDF#page=5",
+        "conflict": false
+      },
+      {
+        "period": "2023-12-31",
+        "ann": "2024-04-03",
+        "available_at": "2024-04-03",
+        "roe": 34.19,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://www.moutai.com.cn/mtgf/attachDir/2024/05/2024050716531754477.pdf#page=5",
+        "conflict": false
+      },
+      {
+        "period": "2024-12-31",
+        "ann": "2025-04-03",
+        "available_at": "2025-04-03",
+        "roe": 36.02,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2025-04-03/1222993920.PDF#page=5",
+        "conflict": false
+      },
+      {
+        "period": "2025-12-31",
+        "ann": "2026-04-17",
+        "available_at": "2026-04-17",
+        "roe": 32.53,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2026-04-17/1225114741.PDF#page=6",
+        "conflict": false
+      }
+    ],
+    "002032.SZ": [
+      {
+        "period": "2017-12-31",
+        "ann": "2018-03-31",
+        "available_at": "2018-03-31",
+        "roe": 26.87,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2018-03-31/1204552803.PDF#page=7",
+        "conflict": false
+      },
+      {
+        "period": "2018-12-31",
+        "ann": "2019-03-28",
+        "available_at": "2019-03-28",
+        "roe": 28.84,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2019-03-28/1205946626.PDF#page=6",
+        "conflict": false
+      },
+      {
+        "period": "2019-12-31",
+        "ann": "2020-04-29",
+        "available_at": "2020-04-29",
+        "roe": 30.54,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2020-04-29/1207659916.PDF#page=6",
+        "conflict": false
+      },
+      {
+        "period": "2020-12-31",
+        "ann": "2021-04-01",
+        "available_at": "2021-04-01",
+        "roe": 26.97,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2021-04-01/1209566977.PDF#page=6",
+        "conflict": false
+      },
+      {
+        "period": "2021-12-31",
+        "ann": "2022-04-01",
+        "available_at": "2022-04-01",
+        "roe": 26.81,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2022-04-01/1212768014.PDF#page=7",
+        "conflict": false
+      },
+      {
+        "period": "2022-12-31",
+        "ann": "2023-03-31",
+        "available_at": "2023-03-31",
+        "roe": 27.89,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2023-03-31/1216274468.PDF#page=7",
+        "conflict": false
+      },
+      {
+        "period": "2023-12-31",
+        "ann": "2024-03-30",
+        "available_at": "2024-03-30",
+        "roe": 34.62,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2024-03-30/1219462976.PDF#page=7",
+        "conflict": false
+      },
+      {
+        "period": "2024-12-31",
+        "ann": "2025-03-28",
+        "available_at": "2025-03-28",
+        "roe": 37.27,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2025-03-28/1222928385.PDF#page=2",
+        "conflict": false
+      },
+      {
+        "period": "2025-12-31",
+        "ann": "2026-04-03",
+        "available_at": "2026-04-03",
+        "roe": 35.08,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2026-04-03/1225076803.PDF#page=2",
+        "conflict": false
+      },
+      {
+        "period": "2016-12-31",
+        "ann": null,
+        "available_at": "2019-03-28",
+        "roe": 23.41,
+        "date_basis": "filing",
+        "source": "公司年报披露的比较或调整值",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2019-03-28/1205946656.PDF#page=2",
+        "conflict": false
+      },
+      {
+        "period": "2017-12-31",
+        "ann": "2018-03-31",
+        "available_at": "2019-03-28",
+        "roe": 26.15,
+        "date_basis": "filing",
+        "source": "公司年报披露的比较或调整值",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2019-03-28/1205946656.PDF#page=2",
+        "conflict": false
+      }
+    ],
+    "600036.SH": [
+      {
+        "period": "2017-12-31",
+        "ann": "2018-03-24",
+        "available_at": "2018-03-24",
+        "roe": 16.54,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2018-03-24/1204512927.PDF#page=4",
+        "conflict": false
+      },
+      {
+        "period": "2018-12-31",
+        "ann": "2019-03-23",
+        "available_at": "2019-03-23",
+        "roe": 16.57,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2019-03-23/1205932064.PDF#page=15",
+        "conflict": false
+      },
+      {
+        "period": "2019-12-31",
+        "ann": "2020-03-21",
+        "available_at": "2020-03-21",
+        "roe": 16.84,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2020-03-21/1207390601.PDF#page=3",
+        "conflict": false
+      },
+      {
+        "period": "2020-12-31",
+        "ann": "2021-03-20",
+        "available_at": "2021-03-20",
+        "roe": 15.73,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2021-03-20/1209418148.PDF#page=3",
+        "conflict": false
+      },
+      {
+        "period": "2021-12-31",
+        "ann": "2022-03-19",
+        "available_at": "2022-03-19",
+        "roe": 16.96,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2022-03-19/1212626207.PDF#page=3",
+        "conflict": false
+      },
+      {
+        "period": "2022-12-31",
+        "ann": "2023-03-25",
+        "available_at": "2023-03-25",
+        "roe": 17.06,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2023-03-25/1216221326.PDF",
+        "conflict": false
+      },
+      {
+        "period": "2023-12-31",
+        "ann": "2024-03-25",
+        "available_at": "2024-03-25",
+        "roe": 16.22,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2024-03-25/1219405760.PDF#page=16",
+        "conflict": false
+      },
+      {
+        "period": "2024-12-31",
+        "ann": "2025-03-26",
+        "available_at": "2025-03-26",
+        "roe": 14.49,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2025-03-26/1222895154.PDF#page=14",
+        "conflict": false
+      },
+      {
+        "period": "2025-12-31",
+        "ann": "2026-03-28",
+        "available_at": "2026-03-28",
+        "roe": 13.44,
+        "date_basis": "filing",
+        "source": "公司原始年报披露",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2026-03-28/1225047778.PDF#page=3",
+        "conflict": false
+      },
+      {
+        "period": "2016-12-31",
+        "ann": null,
+        "available_at": "2018-03-24",
+        "roe": 16.27,
+        "date_basis": "filing",
+        "source": "公司年报披露的比较或调整值",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2018-03-24/1204512927.PDF#page=4",
+        "conflict": false
+      }
+    ]
+  }
+}
