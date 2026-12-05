@@ -33,3 +33,57 @@ class CycleRiskTests(unittest.TestCase):
 
     def test_financial_sector_is_explicitly_inapplicable(self):
         self.assertEqual(snapshot('600000', '银行')['items'], [])
+
+    def test_hosted_cycle_risk_blocks_financial_without_upstream_call(self):
+        import json, os, threading
+        from http.server import ThreadingHTTPServer
+        from urllib.request import urlopen
+        from unittest.mock import patch
+        old_ak = os.environ.get('CAITOU_AKSHARE')
+        old_snap = os.environ.get('CAITOU_STARTER_SNAPSHOT')
+        os.environ['CAITOU_AKSHARE'] = '1'
+        os.environ['CAITOU_STARTER_SNAPSHOT'] = str(hosted.PROGRAM / 'filing_sample.json')
+        server = ThreadingHTTPServer(('127.0.0.1', 0), hosted.Gateway)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = f'http://127.0.0.1:{server.server_port}'
+            with patch('cycle_risk.snapshot') as mocked:
+                with urlopen(base + '/api/cycle-risk?code=600036') as resp:
+                    data = json.load(resp)
+                self.assertEqual(data['items'], [])
+                self.assertIn('金融行业不适用', data['reason'])
+                # Non-CMB bank with industry only in cached research.current.industry
+                with patch('simple_data.cached_research', return_value={'research': {'current': {'industry': '银行'}}}):
+                    with urlopen(base + '/api/cycle-risk?code=600000') as resp:
+                        data2 = json.load(resp)
+                self.assertEqual(data2['items'], [])
+                self.assertIn('金融行业不适用', data2['reason'])
+                # Non-CMB uncached bank identified via CATALOG company name
+                with patch('simple_data.cached_research', return_value=None), patch.dict('simple_data.CATALOG', {'600016': '民生银行'}):
+                    with urlopen(base + '/api/cycle-risk?code=600016') as resp:
+                        data3 = json.load(resp)
+                self.assertEqual(data3['items'], [])
+                self.assertIn('金融行业不适用', data3['reason'])
+                mocked.assert_not_called()
+        finally:
+            server.shutdown()
+            server.server_close()
+            if old_ak is None: os.environ.pop('CAITOU_AKSHARE', None)
+            else: os.environ['CAITOU_AKSHARE'] = old_ak
+            if old_snap is None: os.environ.pop('CAITOU_STARTER_SNAPSHOT', None)
+            else: os.environ['CAITOU_STARTER_SNAPSHOT'] = old_snap
+
+    def test_attach_research_preserves_stale_and_filter_marks_uncached(self):
+        import simple_data
+        row = {'code': '000333', 'name': '美的集团'}
+        simple_data.attach_research(row, {'stale': True, 'refresh_error': 'timeout', 'research': {'overview': {'ratio': {'value': 0.8}}}})
+        self.assertTrue(row.get('stale'))
+        self.assertEqual(row.get('refresh_error'), 'timeout')
+        matched, excluded, summary = simple_data.filter_result(
+            [{'code': '000002', 'name': '测试', 'uncached': True}], {'ratio': 1.0}, '本次公司搜索结果'
+        )
+        self.assertEqual(matched, [])
+        self.assertEqual(excluded[0]['filter_state'], 'uncached')
+        self.assertEqual(summary['uncached'], 1)
+        self.assertEqual(summary['missing'], 1)

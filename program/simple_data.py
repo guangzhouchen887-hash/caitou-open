@@ -168,7 +168,7 @@ def dupont(reports):
 
 def filter_result(rows,limits,scope,exclude_deterioration=False):
     matched, excluded = [], []
-    missing = operating_review = 0
+    missing = operating_review = uncached = 0
     for row in rows:
         reasons = []
         for key,target in limits.items():
@@ -188,12 +188,19 @@ def filter_result(rows,limits,scope,exclude_deterioration=False):
         if reasons:
             state = 'missing' if not severe and any(r['state']=='missing' for r in reasons) else 'excluded'
             missing += state=='missing'
-            excluded.append({'code':row['code'],'name':row['name'],'filter_state':state,'filter_reasons':reasons})
+            is_uncached = state=='missing' and bool(row.get('uncached'))
+            uncached += is_uncached
+            excluded.append({'code':row['code'],'name':row['name'],
+                             'filter_state':'uncached' if is_uncached else state,
+                             'filter_reasons':([{'key':'uncached','state':'missing','value':None,'target':None,
+                                                 'reason':'尚未联网拉取数据，点开详情后可参与筛选'}] if is_uncached else reasons)})
         else:
             matched.append(row)
             operating_review+=exclude_deterioration and signal.get('state') in (None,'review')
     summary={'scope':scope,'before':len(rows),'matched':len(matched),
              'excluded':len(excluded)-missing,'missing':missing}
+    if uncached:
+        summary['uncached']=uncached
     if exclude_deterioration:
         summary['operating_review']=operating_review
     return matched, excluded, summary
@@ -272,6 +279,8 @@ def list_rows(params, *, daily=False, defer_filters=False):
             saved_research=cached_research(r['code'])
             if saved_research:
                 attach_research(summary,saved_research)
+            elif not summary['has_reports']:
+                summary['uncached']=True
         if meta.get('demo') and r.get('demo_research'):
             summary['research']=r['demo_research']
         rows.append(summary)
@@ -495,6 +504,10 @@ def attach_research(row,data):
     research=data.get('research') or {}
     row['research']=research
     row['industry']=research.get('industry') or research.get('current',{}).get('industry')
+    if data.get('stale'):
+        row['stale']=True
+    if data.get('refresh_error'):
+        row['refresh_error']=data['refresh_error']
     for key,metric in research.get('overview',{}).items():
         if key in FILTERS:
             row[key]=metric.get('value')

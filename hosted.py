@@ -104,9 +104,18 @@ class Gateway(BaseHTTPRequestHandler):
                 if not simple_data.symbol(code).endswith(('.SH','.SZ')):
                     raise ValueError('周期风险目前覆盖沪深 A 股。')
                 from cycle_risk import snapshot
+                from public_research import is_financial
+                industry=params.get('industry',[''])[0].strip()
+                if not industry:
+                    cached=simple_data.cached_research(code) or {}
+                    research=cached.get('research') or {}
+                    industry=research.get('industry') or (research.get('current') or {}).get('industry') or ''
+                name=simple_data.CATALOG.get(code,'')
+                if is_financial(industry,name,code):
+                    return self.response(200,{'period':None,'items':[],'reason':'金融行业不适用这组工商业周转和现金流预警。'})
                 simple_data.take_upstream_slot()
                 try:
-                    return self.response(200,snapshot(code))
+                    return self.response(200,snapshot(code,industry))
                 finally:
                     simple_data.SLOTS.release()
             if path.path=='/api/akshare_financials':
