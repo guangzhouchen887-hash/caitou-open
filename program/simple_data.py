@@ -19,7 +19,10 @@ import hk_research
 from request_budget import Limited, charge
 
 FIELDS = ('period','ann','roe','profit','deduct','revenue')
-SLOTS = BoundedSemaphore(4)
+MAX_UPSTREAM_REQUESTS = 4
+FETCH_TIMEOUT_SECONDS = 25
+SLOTS = BoundedSemaphore(MAX_UPSTREAM_REQUESTS)
+FETCH_WORKERS = ThreadPoolExecutor(max_workers=MAX_UPSTREAM_REQUESTS)
 FILTERS = {'roe': 'min', 'ratio': 'max', 'std': 'max', 'debt': 'max', 'cash': 'min', 'positive': 'min'}
 DAILY_LOCK = Lock()
 DAILY_REPORTS = {'date': None, 'rows': {}, 'retries': {}, 'pending': False}
@@ -387,18 +390,44 @@ def symbol(code):
     if not market:raise ValueError('暂不支持该股票代码')
     return code+'.'+market
 
+def _run_inprocess(sec, mode):
+    if sec.endswith('.HK'):
+        return hk_research.fetch(sec)
+    from public_research import fetch_analysis, fetch_filings, fetch_history
+    if mode == 'filings-only':
+        return fetch_filings(sec)
+    if mode == 'history-only':
+        return fetch_history(sec)
+    return fetch_analysis(sec, history=mode == 'history', overview=True)
+
+
 @lru_cache(maxsize=64)
 def _execute_query(sec,bucket,history=False):
     take_upstream_slot()
+    release_slot = SLOTS.release
     try:
         mode=history if isinstance(history,str) else 'history' if history else ''
-        proc=subprocess.run([sys.executable,'-X','utf8','-B',__file__,sec,*([mode] if mode else [])],
-                            capture_output=True,timeout=25,encoding='utf-8')
-        if proc.returncode:
-            if sec.endswith('.HK'):
-                raise UpstreamFailure('港股来源暂未取得可核实行情或财报，可查阅港交所披露。')
-            raise UpstreamFailure('AKShare 暂未取得财报。历史财报仍可查看。')
-        data=json.loads(proc.stdout)
+        if os.getenv('CAITOU_INPROCESS_FETCH')=='1':
+            worker = FETCH_WORKERS.submit(_run_inprocess, sec, mode)
+            # A timed-out HTTP request must leave the slot with its running worker.
+            worker.add_done_callback(lambda _, release=release_slot: release())
+            release_slot = None
+            try:
+                data = worker.result(timeout=FETCH_TIMEOUT_SECONDS)
+            except (TimeoutError, ValueError):
+                raise
+            except Exception as error:
+                if sec.endswith('.HK'):
+                    raise UpstreamFailure('港股来源暂未取得可核实行情或财报，可查阅港交所披露。') from error
+                raise UpstreamFailure('AKShare 暂未取得财报。历史财报仍可查看。') from error
+        else:
+            proc=subprocess.run([sys.executable,'-X','utf8','-B',__file__,sec,*([mode] if mode else [])],
+                                capture_output=True,timeout=FETCH_TIMEOUT_SECONDS,encoding='utf-8')
+            if proc.returncode:
+                if sec.endswith('.HK'):
+                    raise UpstreamFailure('港股来源暂未取得可核实行情或财报，可查阅港交所披露。')
+                raise UpstreamFailure('AKShare 暂未取得财报。历史财报仍可查看。')
+            data=json.loads(proc.stdout)
         if not isinstance(data,dict) or not isinstance(data.get('rows'),list):
             raise ValueError('invalid financial data response')
         if not data.get('rows') and not (sec.endswith('.HK') and data.get('quote')) and history!='history-only':
@@ -412,14 +441,15 @@ def _execute_query(sec,bucket,history=False):
                 raise UpstreamFailure('历史估值来源暂不可用，可稍后重试。')
         data['checked_at']=datetime.now(BEIJING).isoformat(timespec='seconds')
         return data
-    except subprocess.TimeoutExpired:
+    except (subprocess.TimeoutExpired, TimeoutError):
         if sec.endswith('.HK'):
             raise UpstreamFailure('港股数据请求超时，可稍后重试或查阅港交所披露。') from None
         raise UpstreamFailure('AKShare 请求超时，请稍后重试。') from None
     except ValueError:
         raise UpstreamFailure('上游返回的数据格式不可用，可稍后重试。') from None
     finally:
-        SLOTS.release()
+        if release_slot is not None:
+            release_slot()
 
 
 def query(sec,bucket,history=False):
@@ -437,7 +467,7 @@ def query(sec,bucket,history=False):
         if leader:
             future=REQUESTS[key]=Future()
     if not leader:
-        return future.result(timeout=26)
+        return future.result(timeout=FETCH_TIMEOUT_SECONDS + 1)
     try:
         data=_execute_query(sec,bucket,history)
         future.set_result(data)

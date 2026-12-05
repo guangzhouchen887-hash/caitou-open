@@ -1,7 +1,9 @@
 import json
 import sys
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import BoundedSemaphore, Event
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -109,10 +111,63 @@ class PublicLookupTests(unittest.TestCase):
         for mode, stdout in [(False,'not json'),(False,'[]'),(False,'{"rows": "wrong"}'),
                              ('history-only','{"rows": [], "research": {"history": []}}')]:
             with (self.subTest(mode=mode, stdout=stdout),
+                  patch.dict('os.environ', {'CAITOU_INPROCESS_FETCH': '0'}),
                   patch('simple_data.charge'),
                   patch('simple_data.subprocess.run',return_value=SimpleNamespace(returncode=0,stdout=stdout))):
                 with self.assertRaisesRegex(UpstreamFailure,'数据格式不可用'):
                     _execute_query('000333.SZ',123,mode)
+
+    def test_inprocess_timeout_returns_while_worker_retains_slot(self):
+        from simple_data import Limited, UpstreamFailure, _execute_query
+
+        started, finish, released = Event(), Event(), Event()
+
+        class ObservableSlot(BoundedSemaphore):
+            def release(self):
+                super().release()
+                released.set()
+
+        def blocked_fetch(*args):
+            started.set()
+            finish.wait(5)
+            return {'rows': [{}]}
+
+        slots = ObservableSlot(1)
+        with (ThreadPoolExecutor(max_workers=1) as caller,
+              patch.dict('os.environ', {'CAITOU_INPROCESS_FETCH': '1'}),
+              patch('simple_data.charge'),
+              patch('simple_data.SLOTS', slots),
+              patch('simple_data.FETCH_TIMEOUT_SECONDS', .05),
+              patch('simple_data._run_inprocess', side_effect=blocked_fetch)):
+            try:
+                request = caller.submit(_execute_query, '000333.SZ', 124)
+                self.assertTrue(started.wait(2))
+                with self.assertRaisesRegex(UpstreamFailure, '请求超时'):
+                    request.result(timeout=2)
+                self.assertFalse(released.is_set())
+                with self.assertRaises(Limited):
+                    _execute_query('600519.SH', 124)
+            finally:
+                finish.set()
+            self.assertTrue(released.wait(2))
+            self.assertTrue(slots.acquire(blocking=False))
+            slots.release()
+
+    def test_inprocess_history_uses_shared_response_validation(self):
+        from simple_data import UpstreamFailure, _execute_query
+
+        with (patch.dict('os.environ', {'CAITOU_INPROCESS_FETCH': '1'}),
+              patch('simple_data.charge'),
+              patch('simple_data._run_inprocess', side_effect=[
+                  {'rows': [], 'research': {'history': {'state': 'available'}}},
+                  {'rows': [], 'research': {'history': {'state': 'upstream_unavailable'}}},
+              ]) as fetch):
+            self.assertIn('checked_at', _execute_query('000333.SZ', 125, 'history-only'))
+            with self.assertRaisesRegex(UpstreamFailure, '历史估值来源暂不可用'):
+                _execute_query('000333.SZ', 126, 'history-only')
+            self.assertEqual(fetch.call_args.args, ('000333.SZ', 'history-only'))
+        _execute_query.cache_clear()
+
     def test_history_rejects_future_wrong_basis_and_conflicting_quote_dates(self):
         from simple_data import ratio_history
         valid=dict(quote_date='2026-05-08',report_date='2025-12-31',available_at='2026-04-20',pe=20,roe=20,source='fixture',pe_basis='TTM')

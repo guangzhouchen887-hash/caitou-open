@@ -87,3 +87,40 @@ class CycleRiskTests(unittest.TestCase):
         self.assertEqual(excluded[0]['filter_state'], 'uncached')
         self.assertEqual(summary['uncached'], 1)
         self.assertEqual(summary['missing'], 1)
+
+    def test_quality_checks_flags_accruals_goodwill_roiic_and_skips_finance(self):
+        from public_research import quality_checks
+        self.assertFalse(quality_checks({}, {}, {}, '银行')['applicable'])
+        indicators = {
+            f'{y}-12-31': {'profit': 1e8, 'deduct': 9e7 + (y - 2022) * 1e6}
+            for y in range(2022, 2026)
+        }
+        balances = {
+            f'{y}-12-31': {
+                'assets': 1e9,
+                'parent_equity': 5e8 + (y - 2022) * 1e8,
+                'goodwill': 3e8,
+                'receivables': 1e8,
+                'inventory': 1e8,
+            }
+            for y in range(2022, 2026)
+        }
+        cashflow = {'2025-12-31': {'ocf': -5e7}}
+        res = quality_checks(indicators, balances, cashflow, '家电')
+        self.assertTrue(res['applicable'])
+        by_key = {item['key']: item for item in res['items']}
+        self.assertTrue(by_key['accruals']['warning'])
+        self.assertTrue(by_key['risk_assets']['warning'])
+        self.assertTrue(by_key['roiic_3y']['warning'])
+        # Missing inventory must not be silently treated as 0
+        balances['2025-12-31']['inventory'] = None
+        res2 = quality_checks(indicators, balances, cashflow, '家电')
+        by_key2 = {item['key']: item for item in res2['items']}
+        self.assertIn('缺 存货', by_key2['risk_assets']['reason'])
+        self.assertIs(by_key2['risk_assets']['warning'], True)
+        for goodwill in (1e7, None):
+            with self.subTest(goodwill=goodwill):
+                balances['2025-12-31'].update(goodwill=goodwill, receivables=None)
+                result = quality_checks(indicators, balances, cashflow, '家电')
+                risk = next(item for item in result['items'] if item['key'] == 'risk_assets')
+                self.assertIsNone(risk['warning'])

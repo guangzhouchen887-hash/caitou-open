@@ -20,6 +20,7 @@ BALANCE_FIELDS = {
     'parent_equity': 'TOTAL_PARENT_EQUITY', 'minority': 'MINORITY_EQUITY',
     'cash': 'MONETARYFUNDS', 'fixed': 'FIXED_ASSET',
     'current_assets': 'TOTAL_CURRENT_ASSETS', 'current_liabilities': 'TOTAL_CURRENT_LIAB',
+    'goodwill': 'GOODWILL', 'inventory': 'INVENTORY', 'receivables': 'ACCOUNTS_RECE',
 }
 CURRENT_DEBT = ('SHORT_LOAN', 'SHORT_BOND_PAYABLE', 'NONCURRENT_LIAB_1YEAR')
 OTHER_DEBT = ('LONG_LOAN', 'BOND_PAYABLE', 'LEASE_LIAB')
@@ -408,6 +409,79 @@ def with_revenue(indicator, income):
     return row
 
 
+def quality_checks(indicators, balances, cashflow, industry=None):
+    """基于已拉取的合并报表计算应计利润占比、商誉与风险资产占比、3年近似 ROIIC；零新增请求、缺项不补 0。"""
+    if industry and any(word in industry for word in FINANCE):
+        return {'applicable': False, 'reason': '金融行业不适用工商业应计与风险资产排雷项', 'items': []}
+    annual = sorted(p for p in indicators if p.endswith('-12-31'))
+    latest = max(balances, default=None)
+    items = []
+
+    # 1. 应计利润占比（最新完整年报）
+    ann_p = annual[-1] if annual else None
+    if ann_p:
+        p_val = indicators[ann_p].get('profit')
+        o_val = (cashflow.get(ann_p) or {}).get('ocf')
+        a_val = (balances.get(ann_p) or {}).get('assets')
+        if all(finite_number(x) for x in (p_val, o_val, a_val)) and a_val > 0:
+            acc = (p_val - o_val) / a_val * 100.0
+            items.append({
+                'key': 'accruals', 'label': '应计利润占比', 'period': ann_p,
+                'value': round(acc, 2), 'unit': '%', 'warning': acc > 10.0,
+                'reason': f'{ann_p} 年报 (归母净利润-经营现金流)÷总资产 = {acc:.1f}%' + ('（高于 10%，现金含金量偏弱）' if acc > 10.0 else '（正常）'),
+            })
+        else:
+            items.append({'key': 'accruals', 'label': '应计利润占比', 'period': ann_p, 'value': None, 'unit': '%', 'warning': None,
+                          'reason': f'{ann_p} 缺少同年度净利润、经营现金流或总资产'})
+
+    # 2. 商誉与风险资产占比（最新资产负债表）
+    if latest:
+        b = balances[latest]
+        eq = b.get('parent_equity') if finite_number(b.get('parent_equity')) else b.get('equity')
+        if finite_number(eq) and eq > 0:
+            gw, rec, inv = b.get('goodwill'), b.get('receivables'), b.get('inventory')
+            gw_pct = round(gw / eq * 100.0, 2) if finite_number(gw) and gw >= 0 else None
+            missing = [n for v, n in ((gw, '商誉'), (rec, '应收账款'), (inv, '存货')) if not (finite_number(v) and v >= 0)]
+            comb_pct = round((gw + rec + inv) / eq * 100.0, 2) if not missing else None
+            warn = (gw_pct is not None and gw_pct > 30.0) or (comb_pct is not None and comb_pct > 80.0)
+            parts = []
+            if gw_pct is not None:
+                parts.append(f'商誉占净资产 {gw_pct:.1f}%')
+            if comb_pct is not None:
+                parts.append(f'商誉+应收+存货占净资产 {comb_pct:.1f}%')
+            elif missing:
+                parts.append('缺 ' + '/'.join(missing) + ' 明细未合算')
+            items.append({
+                'key': 'risk_assets', 'label': '商誉与风险资产', 'period': latest,
+                'value': comb_pct if comb_pct is not None else gw_pct, 'unit': '%',
+                'warning': True if warn else (False if comb_pct is not None else None),
+                'reason': f'{latest} ' + ('；'.join(parts) if parts else '缺少商誉/应收/存货明细'),
+            })
+
+    # 3. 3 年近似增量资本回报率 ROIIC
+    if len(annual) >= 4 and int(annual[-1][:4]) - int(annual[-4][:4]) == 3:
+        end_p, start_p = annual[-1], annual[-4]
+        d1, d0 = indicators[end_p].get('deduct'), indicators[start_p].get('deduct')
+        b1, b0 = balances.get(end_p, {}), balances.get(start_p, {})
+        e1 = b1.get('parent_equity') if finite_number(b1.get('parent_equity')) else b1.get('equity')
+        e0 = b0.get('parent_equity') if finite_number(b0.get('parent_equity')) else b0.get('equity')
+        if all(finite_number(x) for x in (d1, d0, e1, e0)) and e0 > 0:
+            de = e1 - e0
+            if de > max(1e6, e0 * 0.05):
+                val = (d1 - d0) / de * 100.0
+                items.append({
+                    'key': 'roiic_3y', 'label': '三年近似 ROIIC', 'period': f'{start_p[:4]}–{end_p[:4]}',
+                    'value': round(val, 2), 'unit': '%', 'warning': val < 8.0,
+                    'reason': f'{start_p[:4]}–{end_p[:4]} Δ扣非利润÷Δ净资产 = {val:.1f}%' + ('（低于 8%，增量回报偏低）' if val < 8.0 else ''),
+                })
+            else:
+                items.append({'key': 'roiic_3y', 'label': '三年近似 ROIIC', 'period': f'{start_p[:4]}–{end_p[:4]}',
+                              'value': None, 'unit': '%', 'warning': None, 'reason': '三年净资产增量过小或收缩（可能因高分红/回购），增量回报率不适用'})
+
+    return {'applicable': True, 'reason': '', 'items': items,
+            'note': '基于已披露合并报表原值计算，仅作研究排雷提示，不参与打分或排名。'}
+
+
 def research_overview(indicators, balances, cashflow, ratio, day, newest_annual=None):
     def item(value, period, source, *, reason='', state=None):
         return dict(value=value,period=period,source=source,reason=reason,
@@ -771,5 +845,6 @@ def fetch_analysis(sec, history=False, overview=False):
         cash_now=safe(lambda:known(cash,day,strict=True),{})
         research['overview']=research_overview(current,balances_now,cash_now,ratio,day,last_announced(indicators,day,annual=True))
         research['annual']=annual_series(current,income_now,cash_now)
+        research['quality_checks']=quality_checks(current,balances_now,cash_now,quote.get('industry'))
     return {'rows':[with_revenue(current[period],income_now.get(period,{})) for period in periods[:12]],
             'research':research}

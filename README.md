@@ -93,10 +93,23 @@ python -B -m unittest discover -v
 
 </details>
 
+## 贡献公司公告 ROE 核验档案
+
+开源版历史市赚率的公信力来自逐年可点开的官方年报 PDF 链接。欢迎按以下流程通过 PR 补充新的公司公告核验数据：
+
+1. 从巨潮资讯或交易所官网找到目标公司连续年份的原始年度报告 PDF（记录报告期 `period`、首次披露日 `ann`、版本可用日 `available_at`、加权平均 ROE 原值 `roe` 与官方 HTTPS 链接 `source_url`）。
+2. 按现有格式同步补充 [disclosed_roe_catalog.json](disclosed_roe_catalog.json) 与 [program/disclosed_roe.py](program/disclosed_roe.py)。
+3. 在仓库根目录运行校验脚本与离线测试，确保全部通过后再提交 PR：
+
+```sh
+python -B check_disclosed_roe_catalog.py
+python -B -m unittest discover -v
+```
+
 ## 项目作者与协作
 
 - **项目作者 [@guangzhouchen887-hash](https://github.com/guangzhouchen887-hash)** 负责产品方向、基本面研究框架和实际使用验收。
 - **Codex** 参与主要开发、回归测试、文档与发布。
 - **DeepSeek（DS Harness）** 参与独立代码复核和财务口径交叉检查。
 
-当前程序版本 **v2.38.47**。自有代码按 [MIT 许可](LICENSE) 发布。第三方来源、公告和数据沿用各自的使用条件。菜投用于个人研究与学习，不提供个性化投资建议。 [版本记录](PUBLIC_RELEASE.md) · [问题与勘误](https://github.com/guangzhouchen887-hash/caitou-open/issues)
+当前程序版本 **v2.38.50**。自有代码按 [MIT 许可](LICENSE) 发布。第三方来源、公告和数据沿用各自的使用条件。菜投用于个人研究与学习，不提供个性化投资建议。 [版本记录](PUBLIC_RELEASE.md) · [问题与勘误](https://github.com/guangzhouchen887-hash/caitou-open/issues)
