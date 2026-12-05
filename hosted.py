@@ -105,11 +105,10 @@ class Gateway(BaseHTTPRequestHandler):
                     raise ValueError('周期风险目前覆盖沪深 A 股。')
                 from cycle_risk import snapshot
                 from public_research import is_financial
-                industry=params.get('industry',[''])[0].strip()
-                if not industry:
-                    cached=simple_data.cached_research(code) or {}
-                    research=cached.get('research') or {}
-                    industry=research.get('industry') or (research.get('current') or {}).get('industry') or ''
+                cached=simple_data.cached_research(code) or {}
+                research=cached.get('research') or {}
+                industry=research.get('industry') or (research.get('current') or {}).get('industry')
+                industry=industry or params.get('industry',[''])[0].strip()
                 name=simple_data.CATALOG.get(code,'')
                 if is_financial(industry,name,code):
                     return self.response(200,{'period':None,'items':[],'reason':'金融行业不适用这组工商业周转和现金流预警。'})

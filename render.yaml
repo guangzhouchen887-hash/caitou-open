@@ -11,4 +11,4 @@ services:
       - key: CAITOU_ENABLE_AKSHARE
         value: "0"
       - key: CAITOU_INPROCESS_FETCH
-        value: "1"
+        value: "0"

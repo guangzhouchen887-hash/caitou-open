@@ -661,6 +661,7 @@ function renderFinancials(target,snapshot,main,loading=false){
   if(!qc.applicable)qcBody.append(el('p',qc.reason||'当前行业不适用。'));
   else if(!qc.items?.length)qcBody.append(el('p','暂缺用于排雷体检的完整报表原值。'));
   else{
+   qcBody.append(el('p','应计利润占比采用最新完整年报。自用版在报表齐备时优先使用滚动十二个月，预警可能随报告期不同。'));
    qcBody.append(scrollTable(['体检项','状态','原值与说明'],qc.items.map(it=>[
     it.label,it.warning===true?'需复核':it.warning===false?'正常':'数据不足',it.reason
    ])));

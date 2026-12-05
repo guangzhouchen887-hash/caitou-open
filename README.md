@@ -54,6 +54,8 @@
 
 默认部署配置展示少量真实年报样本。运营者显式启用 `CAITOU_ENABLE_AKSHARE=1` 并安装联网依赖后，才会启动联网模式。可通过 `/healthz` 确认实际模式和程序版本。
 
+公开联网服务部署后，检查 `/healthz` 返回预期版本且 `mode` 为 `live`。联网财报默认使用可在超时后结束的查询子进程。进程内模式可用 `CAITOU_INPROCESS_FETCH=1` 启用，超时后仍在执行的请求会占用并发名额直到结束。
+
 | 数据 | 联网来源与缺项处理 |
 | --- | --- |
 | A 股结构化财报 | 东方财富财务分析接口优先，数据中心仅补缺失的报表期。二者共享数据提供商。原始披露可在[巨潮资讯](https://www.cninfo.com.cn/)或相应交易所核对。 |
@@ -112,4 +114,4 @@ python -B -m unittest discover -v
 - **Codex** 参与主要开发、回归测试、文档与发布。
 - **DeepSeek（DS Harness）** 参与独立代码复核和财务口径交叉检查。
 
-当前程序版本 **v2.38.50**。自有代码按 [MIT 许可](LICENSE) 发布。第三方来源、公告和数据沿用各自的使用条件。菜投用于个人研究与学习，不提供个性化投资建议。 [版本记录](PUBLIC_RELEASE.md) · [问题与勘误](https://github.com/guangzhouchen887-hash/caitou-open/issues)
+当前程序版本 **v2.38.51**。自有代码按 [MIT 许可](LICENSE) 发布。第三方来源、公告和数据沿用各自的使用条件。菜投用于个人研究与学习，不提供个性化投资建议。 [版本记录](PUBLIC_RELEASE.md) · [问题与勘误](https://github.com/guangzhouchen887-hash/caitou-open/issues)

@@ -24,7 +24,7 @@ BALANCE_FIELDS = {
 }
 CURRENT_DEBT = ('SHORT_LOAN', 'SHORT_BOND_PAYABLE', 'NONCURRENT_LIAB_1YEAR')
 OTHER_DEBT = ('LONG_LOAN', 'BOND_PAYABLE', 'LEASE_LIAB')
-FINANCE = ('银行', '保险', '证券', '金融', '信托', '期货')
+FINANCE = ('银行', '保险', '证券', '券商', '金融', '信托', '期货')
 FINANCE_RATIO_NOTICE = '金融行业单独研究，市赚率可在个股内查看，通用同日排序不纳入。'
 UTILITIES = ('公用', '电力', '燃气', '供水', '水务')
 MIN_ROE_PERCENT = 0.1
@@ -409,10 +409,10 @@ def with_revenue(indicator, income):
     return row
 
 
-def quality_checks(indicators, balances, cashflow, industry=None):
-    """基于已拉取的合并报表计算应计利润占比、商誉与风险资产占比、3年近似 ROIIC；零新增请求、缺项不补 0。"""
-    if industry and any(word in industry for word in FINANCE):
-        return {'applicable': False, 'reason': '金融行业不适用工商业应计与风险资产排雷项', 'items': []}
+def quality_checks(indicators, balances, cashflow, industry=None, *, name='', code=''):
+    """用已获取的合并报表计算财报排雷项，缺项保留为空。"""
+    if is_financial(industry, name, code) or '房地产' in (industry or ''):
+        return {'applicable': False, 'reason': '金融及房地产行业不适用通用工商业排雷项', 'items': []}
     annual = sorted(p for p in indicators if p.endswith('-12-31'))
     latest = max(balances, default=None)
     items = []
@@ -458,24 +458,25 @@ def quality_checks(indicators, balances, cashflow, industry=None):
                 'reason': f'{latest} ' + ('；'.join(parts) if parts else '缺少商誉/应收/存货明细'),
             })
 
-    # 3. 3 年近似增量资本回报率 ROIIC
+    # 3. 三年增量净资产回报率，两个报告期使用相同的净资产口径。
     if len(annual) >= 4 and int(annual[-1][:4]) - int(annual[-4][:4]) == 3:
         end_p, start_p = annual[-1], annual[-4]
         d1, d0 = indicators[end_p].get('deduct'), indicators[start_p].get('deduct')
         b1, b0 = balances.get(end_p, {}), balances.get(start_p, {})
-        e1 = b1.get('parent_equity') if finite_number(b1.get('parent_equity')) else b1.get('equity')
-        e0 = b0.get('parent_equity') if finite_number(b0.get('parent_equity')) else b0.get('equity')
+        equity_key = 'parent_equity' if all(finite_number(b.get('parent_equity')) for b in (b1,b0)) else 'equity'
+        equity_label = '归母净资产' if equity_key == 'parent_equity' else '合并净资产'
+        e1, e0 = b1.get(equity_key), b0.get(equity_key)
         if all(finite_number(x) for x in (d1, d0, e1, e0)) and e0 > 0:
             de = e1 - e0
             if de > max(1e6, e0 * 0.05):
                 val = (d1 - d0) / de * 100.0
                 items.append({
-                    'key': 'roiic_3y', 'label': '三年近似 ROIIC', 'period': f'{start_p[:4]}–{end_p[:4]}',
+                    'key': 'roiic_3y', 'label': '三年增量净资产回报率（近似）', 'period': f'{start_p[:4]}–{end_p[:4]}',
                     'value': round(val, 2), 'unit': '%', 'warning': val < 8.0,
-                    'reason': f'{start_p[:4]}–{end_p[:4]} Δ扣非利润÷Δ净资产 = {val:.1f}%' + ('（低于 8%，增量回报偏低）' if val < 8.0 else ''),
+                    'reason': f'{start_p[:4]}–{end_p[:4]} Δ扣非利润÷Δ{equity_label} = {val:.1f}%' + ('（低于 8%，增量回报偏低）' if val < 8.0 else ''),
                 })
             else:
-                items.append({'key': 'roiic_3y', 'label': '三年近似 ROIIC', 'period': f'{start_p[:4]}–{end_p[:4]}',
+                items.append({'key': 'roiic_3y', 'label': '三年增量净资产回报率（近似）', 'period': f'{start_p[:4]}–{end_p[:4]}',
                               'value': None, 'unit': '%', 'warning': None, 'reason': '三年净资产增量过小或收缩（可能因高分红/回购），增量回报率不适用'})
 
     return {'applicable': True, 'reason': '', 'items': items,
@@ -517,9 +518,12 @@ def research_overview(indicators, balances, cashflow, ratio, day, newest_annual=
 
 
 def is_financial(industry='', name='', code=''):
-    return (str(code).split('.')[0]=='600036'
-            or any(word in (industry or '') for word in FINANCE)
-            or (name or '').endswith(('银行','证券','保险','信托','期货')))
+    from daily_companies import CATALOG
+
+    catalog_name = CATALOG.get(str(code).split('.')[0], '')
+    suffixes = ('银行','证券','保险','信托','期货')
+    return (any(word in (industry or '') for word in FINANCE)
+            or any((value or '').strip().endswith(suffixes) for value in (name,catalog_name)))
 
 
 def rank_daily(rows, observations=None):
@@ -599,11 +603,11 @@ def market_quote(sec, today):
     if exchange not in ('SH','SZ'):
         return {}
     secid=('1.' if exchange=='SH' else '0.')+code
-    def verified(market,dt,industry,source):
+    def verified(market,dt,industry,source,name=''):
         if (market and market>0 and dt <= datetime.now(BEIJING)+timedelta(minutes=5)
                 and dt.weekday()<5 and 0 <= (today-dt.date()).days <= 7):
             return {'cap':market,'day':dt.date().isoformat(),'time':dt.isoformat(),
-                    'industry':str(industry or ''),'source':source}
+                    'industry':str(industry or ''),'source':source,'name':str(name or '').strip()}
         return {}
 
     def get(endpoint,params):
@@ -622,13 +626,13 @@ def market_quote(sec, today):
             return None
 
     try:
-        rows = get('ulist.np/get',{'secids':secid,'fields':'f12,f20,f124,f100','fltt':2}).get('diff') or []
+        rows = get('ulist.np/get',{'secids':secid,'fields':'f12,f14,f20,f124,f100','fltt':2}).get('diff') or []
         if isinstance(rows,dict):
             rows=rows.values()
         for row in rows:
             stamp = number(row.get('f124'))
             if row.get('f12') == code and stamp and stamp > 0:
-                quote=verified(number(row.get('f20')),datetime.fromtimestamp(stamp,BEIJING),row.get('f100'),SOURCE)
+                quote=verified(number(row.get('f20')),datetime.fromtimestamp(stamp,BEIJING),row.get('f100'),SOURCE,row.get('f14'))
                 if quote:return quote
     except (OSError,ValueError,OverflowError):
         pass
@@ -638,7 +642,7 @@ def market_quote(sec, today):
         if len(values)>45 and values[2]==code:
             cap=number(values[45])
             stamp=datetime.strptime(values[30],'%Y%m%d%H%M%S').replace(tzinfo=BEIJING)
-            quote=verified(cap*1e8 if cap else None,stamp,None,'腾讯行情')
+            quote=verified(cap*1e8 if cap else None,stamp,None,'腾讯行情',values[1])
             if quote:
                 quote['industry']=fallback_industry()
                 return quote
@@ -836,7 +840,7 @@ def fetch_analysis(sec, history=False, overview=False):
               'dupont':dupont_reports(balances_now,income_now,current,quote.get('industry')),
               'magic':public_magic(quote,balances_at_quote,safe(lambda:known(income,magic_day,strict=True),{}),magic_period),
               'history':None}
-    if is_financial(quote.get('industry'), code=sec):
+    if is_financial(quote.get('industry'), quote.get('name'), sec):
         research['comparison_notice']=FINANCE_RATIO_NOTICE
     if historical_job:
         values=historical_job.result()
@@ -845,6 +849,7 @@ def fetch_analysis(sec, history=False, overview=False):
         cash_now=safe(lambda:known(cash,day,strict=True),{})
         research['overview']=research_overview(current,balances_now,cash_now,ratio,day,last_announced(indicators,day,annual=True))
         research['annual']=annual_series(current,income_now,cash_now)
-        research['quality_checks']=quality_checks(current,balances_now,cash_now,quote.get('industry'))
+        research['quality_checks']=quality_checks(current,balances_now,cash_now,quote.get('industry'),
+                                                 name=quote.get('name'),code=sec)
     return {'rows':[with_revenue(current[period],income_now.get(period,{})) for period in periods[:12]],
             'research':research}

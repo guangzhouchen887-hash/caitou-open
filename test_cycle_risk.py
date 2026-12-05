@@ -32,7 +32,13 @@ class CycleRiskTests(unittest.TestCase):
         self.assertEqual(pack(rows[:1], '2026-01-05', ('NETPROFIT',)), {'2025-09-30': {'NETPROFIT': 1}})
 
     def test_financial_sector_is_explicitly_inapplicable(self):
-        self.assertEqual(snapshot('600000', '银行')['items'], [])
+        from unittest.mock import patch
+
+        with patch('cycle_risk.load') as load:
+            self.assertEqual(snapshot('600000', '股份制银行')['items'], [])
+            self.assertEqual(snapshot('000001')['items'], [])
+            self.assertEqual(snapshot('600016', name='民生银行')['items'], [])
+            load.assert_not_called()
 
     def test_hosted_cycle_risk_blocks_financial_without_upstream_call(self):
         import json, os, threading
@@ -55,7 +61,7 @@ class CycleRiskTests(unittest.TestCase):
                 self.assertIn('金融行业不适用', data['reason'])
                 # Non-CMB bank with industry only in cached research.current.industry
                 with patch('simple_data.cached_research', return_value={'research': {'current': {'industry': '银行'}}}):
-                    with urlopen(base + '/api/cycle-risk?code=600000') as resp:
+                    with urlopen(base + '/api/cycle-risk?code=600000&industry=manufacturing') as resp:
                         data2 = json.load(resp)
                 self.assertEqual(data2['items'], [])
                 self.assertIn('金融行业不适用', data2['reason'])
@@ -91,6 +97,9 @@ class CycleRiskTests(unittest.TestCase):
     def test_quality_checks_flags_accruals_goodwill_roiic_and_skips_finance(self):
         from public_research import quality_checks
         self.assertFalse(quality_checks({}, {}, {}, '银行')['applicable'])
+        self.assertFalse(quality_checks({}, {}, {}, '房地产开发')['applicable'])
+        self.assertFalse(quality_checks({}, {}, {}, code='000001.SZ')['applicable'])
+        self.assertFalse(quality_checks({}, {}, {}, name='民生银行')['applicable'])
         indicators = {
             f'{y}-12-31': {'profit': 1e8, 'deduct': 9e7 + (y - 2022) * 1e6}
             for y in range(2022, 2026)
@@ -124,3 +133,13 @@ class CycleRiskTests(unittest.TestCase):
                 result = quality_checks(indicators, balances, cashflow, '家电')
                 risk = next(item for item in result['items'] if item['key'] == 'risk_assets')
                 self.assertIsNone(risk['warning'])
+
+        balances['2022-12-31'].pop('parent_equity')
+        balances['2022-12-31']['equity'] = 5e8
+        incomplete = quality_checks(indicators, balances, cashflow, '家电')
+        self.assertNotIn('roiic_3y', {item['key'] for item in incomplete['items']})
+        balances['2025-12-31']['equity'] = 8e8
+        complete = quality_checks(indicators, balances, cashflow, '家电')
+        roiic = next(item for item in complete['items'] if item['key'] == 'roiic_3y')
+        self.assertEqual(roiic['value'], 1.0)
+        self.assertIn('合并净资产', roiic['reason'])

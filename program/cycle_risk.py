@@ -139,9 +139,11 @@ def load(code, asof, slot):
             'unavailable_tables': errors, 'source': '东方财富合并财报 · 当前可获得版本'}
 
 
-def snapshot(code, industry=''):
+def snapshot(code, industry='', *, name=''):
+    from public_research import is_financial
+
     if not re.fullmatch(r'(?:00|30|60|68)\d{4}', code):
         raise ValueError('周期风险目前覆盖沪深 A 股')
-    if re.match(r'^(银行|保险|证券|券商|多元金融|非银金融)', industry):
+    if is_financial(industry,name,code):
         return {'period': None, 'items': [], 'reason': '金融行业不适用这组工商业周转和现金流预警。'}
     return load(code, datetime.now(timezone(timedelta(hours=8))).date().isoformat(), int(monotonic() // 600))
