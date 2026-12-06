@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent/'program'))
-from public_research import (current_ratio, dual_roe_diagnosis, dupont_reports, fetch_indicators, historical_ratio, public_magic,
+from public_research import (current_ratio, detail_valuation, dual_roe_diagnosis, dupont_reports, fetch_indicators, historical_ratio, public_magic,
                              normalize, rank_daily, recent_operating, research_overview, statements, with_revenue)
 
 
@@ -116,6 +116,34 @@ class PublicResearchTests(unittest.TestCase):
         self.assertEqual(dual_roe_diagnosis(current,{'2026-09-30':balances['2026-09-30']})['state'],'review')
         balances['2025-09-30']['parent_equity']=0
         self.assertEqual(dual_roe_diagnosis(current,balances)['state'],'not_applicable')
+
+    def test_detail_roe_available_without_positive_ttm_profit_or_confirmed_dividends(self):
+        periods = [f'{year}-12-31' for year in range(2021, 2026)]
+        indicators = {period: {'roe': roe, 'profit': 20}
+                      for period, roe in zip(periods, (8, 10, 40, 12, 14))}
+        indicators.update({'2026-09-30': {'profit': -20}, '2025-09-30': {'profit': 10}})
+        balances = {period: {'parent_equity': 100, 'source': '同一报表来源'}
+                    for period in ('2025-09-30', '2026-09-30')}
+        quote = {'market_cap': 200, 'quote_day': '2026-11-20', 'state': 'not_applicable'}
+        income = {periods[-1]: {'profit': 20}}
+        observed = detail_valuation(indicators, balances, income, quote)
+        self.assertEqual(observed['roe']['median_roe'], 12)
+        self.assertEqual(observed['roe']['annual_roe'], 14)
+        self.assertEqual(observed['ttm']['ttm_roe'], -10)
+        self.assertIsNone(observed['scenario']['assumed'])
+        self.assertIn('缺少同财年', observed['scenario']['reason'])
+
+        disclosed = detail_valuation(indicators, balances, income, quote,
+                                     cash_dividends={periods[-1]: 10})
+        self.assertEqual(disclosed['scenario']['historical'], 11)
+        self.assertEqual(disclosed['scenario']['assumed'], 8)
+
+        missing_newest = detail_valuation(indicators, balances, income, quote,
+                                          latest_announced='2026-12-31', latest_annual_announced='2026-12-31')
+        self.assertEqual(missing_newest['roe']['annual_period'], '2026-12-31')
+        self.assertIsNone(missing_newest['roe']['median_roe'])
+        self.assertNotIn('ttm_roe', missing_newest['ttm'])
+        self.assertIsNone(missing_newest['scenario']['historical'])
 
     @staticmethod
     def operating_row(period, available, value, source='公开财报测试源'):

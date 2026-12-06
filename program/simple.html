@@ -608,6 +608,51 @@ function showRoeDiagnosis(value,quote,signal,fallback,code,industry,loading=fals
  box.append(more);
  return box;
 }
+function showValuationReference(reference,loading){
+ const roe=reference?.roe||{},ttm=reference?.ttm||{},scenario=reference?.scenario||{};
+ const pct=value=>numeric(value)?metric(value)+'%':'—';
+ const medianYears=roe.median_periods?.length?
+  [roe.median_periods[0],roe.median_periods.at(-1)].map(p=>p.slice(0,4)).join('–'):'—';
+ const ttmPeriod=[ttm.opening_period,ttm.closing_period].filter(Boolean).join(' 至 ')||'—';
+ const box=disclosure('三个 ROE 与情景回报参考',
+  scrollTable(['ROE 口径','期间','回报率'],[
+   ['五年年报中位数',medianYears,pct(roe.median_roe)],
+   ['最近年报披露值',roe.annual_period||'—',pct(roe.annual_roe)],
+   ['TTM 估算',ttmPeriod,pct(ttm.ttm_roe)]
+  ]),
+  el('p','TTM ROE 用滚动十二个月归母净利润除以期初、期末归母净资产的算术平均。'),
+  ...(ttm.reason?[el('small',ttm.reason)]:[]),
+  el('h4','情景回报参考'),
+  scrollTable(['假设留存资金回报率','年化情景回报'],[
+   ['五年年报 ROE 中位数 '+pct(roe.median_roe),pct(scenario.historical)],
+   ['6%（演示假设）',pct(scenario.assumed)]
+  ]));
+ if(numeric(scenario.dividend_yield)){
+  box.append(el('p','派现所属财年 '+scenario.period+' · 行情日 '+scenario.quote_day+' · 股息率 '+
+   pct(scenario.dividend_yield)+' · 留存率 '+pct(scenario.retention_rate)),
+   el('small','现金分红 '+amount(scenario.cash_dividend)+' 亿元 · 同年归母净利润 '+
+    amount(scenario.annual_profit)+' 亿元 · 市值 '+amount(scenario.market_cap)+' 亿元'));
+ }
+ if(scenario.reason||!reference)box.append(el('p',scenario.reason||
+  (loading?'正在读取财报。':'暂缺可核验的财报与分红输入。')));
+ box.append(el('small','按分红和估值倍数保持稳定估算。年化情景回报约为同财年现金分红 ÷ 当前市值，加上留存率 × 假设回报率。'));
+ return box;
+}
+function showIncrementalEquityReturn(item,legacy){
+ const value=item?.value;
+ const box=disclosure('三年增量净资产回报',el('p',[
+  item?.span||legacy?.period,numeric(value)?metric(value)+'%':'暂无法估算','观察项'
+ ].filter(Boolean).join(' · ')));
+ if(item){
+  const yuan=value=>numeric(value)?value.toLocaleString('zh-CN',{maximumFractionDigits:2}):'—';
+  box.append(scrollTable(['报告期','扣非归母净利润（元）','归母净资产（元）'],[
+   [item.start_period,yuan(item.start_profit),yuan(item.start_parent_equity)],
+   [item.end_period,yuan(item.end_profit),yuan(item.end_parent_equity)],
+   ['变动额',yuan(item.delta_profit),yuan(item.delta_parent_equity)]
+  ]),el('p',item.reason));
+ }else box.append(el('p','历史快照缺少两端金额，重新查询后可核验归母口径。'));
+ return box;
+}
 function showOperatingCheck(signal){
  const box=el('aside');box.className='operating-alert';
  const label={severe:'单季扣非利润大幅下降',normal:'未触发单季扣非下降标签',not_applicable:'单季扣非下降规则不适用'}[signal.state]||'单季扣非利润待复核';
@@ -651,26 +696,33 @@ function renderFinancials(target,snapshot,main,loading=false){
  if(hk){
   const unavailable={state:'not_applicable',reason:main?.valuation_reason||'港股暂缺可核验的同股类 TTM PE 和 ROE。'};
   overview.prepend(showRoeDiagnosis(null,unavailable,null,{},snapshot.code,diagnosticIndustry));
- }else overview.prepend(showRoeDiagnosis(research.dual_roe,research.current,research.recent_operating,snapshot,snapshot.code,diagnosticIndustry,loading));
+ }else{
+  overview.prepend(showRoeDiagnosis(research.dual_roe,research.current,research.recent_operating,snapshot,snapshot.code,diagnosticIndustry,loading));
+  overview.append(showValuationReference(research.valuation_reference,loading));
+ }
  if(research.recent_operating&&!hk){
   const operating=disclosure('单季扣非检查原值',showOperatingCheck(research.recent_operating));
   operating.id='detail-operating';overview.append(operating);
  }
  if(research.quality_checks&&!hk){
   const qc=research.quality_checks, qcBody=el('div');
+  const checks=qc.items?.filter(it=>it.key!=='roiic_3y')||[];
   if(!qc.applicable)qcBody.append(el('p',qc.reason||'当前行业不适用。'));
-  else if(!qc.items?.length)qcBody.append(el('p','暂缺用于排雷体检的完整报表原值。'));
+  else if(!checks.length)qcBody.append(el('p','暂缺用于排雷体检的完整报表原值。'));
   else{
-   qcBody.append(el('p','应计利润占比采用最新完整年报。自用版在报表齐备时优先使用滚动十二个月，预警可能随报告期不同。'));
-   qcBody.append(scrollTable(['体检项','状态','原值与说明'],qc.items.map(it=>[
-    it.label,it.warning===true?'需复核':it.warning===false?'正常':'数据不足',it.reason
+   qcBody.append(el('p','应计利润占比采用最新完整年报。自用版在报表齐备时优先使用滚动十二个月。'));
+   qcBody.append(scrollTable(['体检项','状态','原值与说明'],checks.map(it=>[
+    it.label,it.warning===true?'待复核':it.warning===false?'未触发提示':'数据不足',it.reason
    ])));
    if(qc.note)qcBody.append(el('small',qc.note));
   }
-  const hasWarn=qc.items?.some(it=>it.warning===true);
+  const hasWarn=checks.some(it=>it.warning===true);
   const qcBox=disclosure('财报排雷体检 · 应计与资产质量'+(hasWarn?'（有复核项）':''),qcBody);
   qcBox.id='detail-quality';overview.append(qcBox);
  }
+ const equityObservation=research.incremental_equity_return_3y;
+ const legacyEquity=research.quality_checks?.items?.find(item=>item.key==='roiic_3y');
+ if(!hk&&(equityObservation||legacyEquity))overview.append(showIncrementalEquityReturn(equityObservation,legacyEquity));
  if(main)overview.append(el('small',[
   shortTime(main.checked_at||main.fetched,'查询'),
   main.stale||main.freshness==='stale'?'上次成功结果':main.cached?'缓存结果':'',

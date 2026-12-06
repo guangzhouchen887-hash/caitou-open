@@ -105,6 +105,12 @@ class ReleaseTests(unittest.TestCase):
                 item=hosted.simple_data.company('997001')['demo_research']
                 self.assertAlmostEqual(item['current']['ratio'],item['current']['pe']/item['current']['roe'])
                 self.assertGreater(len(item['history']['points']),2)
+                reference=item['valuation_reference']
+                self.assertEqual(reference['roe']['median_roe'],11)
+                self.assertEqual(reference['scenario']['period'],'2025-12-31')
+                self.assertAlmostEqual(reference['scenario']['historical'],30/11+11*.7)
+                self.assertAlmostEqual(reference['scenario']['assumed'],30/11+6*.7)
+                self.assertEqual(item['incremental_equity_return_3y']['span'],'2022–2025')
                 box=item['dupont'][0]
                 self.assertAlmostEqual(box['implied_roe'],box['margin']*box['turnover']*box['multiplier'])
                 self.assertGreater(item['magic']['return_on_capital'],0)

@@ -94,8 +94,8 @@ class CycleRiskTests(unittest.TestCase):
         self.assertEqual(summary['uncached'], 1)
         self.assertEqual(summary['missing'], 1)
 
-    def test_quality_checks_flags_accruals_goodwill_roiic_and_skips_finance(self):
-        from public_research import quality_checks
+    def test_quality_checks_and_incremental_equity_observation_are_independent(self):
+        from public_research import quality_checks, three_year_equity_observation
         self.assertFalse(quality_checks({}, {}, {}, '银行')['applicable'])
         self.assertFalse(quality_checks({}, {}, {}, '房地产开发')['applicable'])
         self.assertFalse(quality_checks({}, {}, {}, code='000001.SZ')['applicable'])
@@ -120,7 +120,13 @@ class CycleRiskTests(unittest.TestCase):
         by_key = {item['key']: item for item in res['items']}
         self.assertTrue(by_key['accruals']['warning'])
         self.assertTrue(by_key['risk_assets']['warning'])
-        self.assertTrue(by_key['roiic_3y']['warning'])
+        self.assertEqual(set(by_key), {'accruals', 'risk_assets'})
+        increment = three_year_equity_observation(indicators, balances)
+        self.assertEqual(increment['value'], 1.0)
+        self.assertEqual(increment['span'], '2022–2025')
+        self.assertEqual(increment['delta_profit'], 3e6)
+        self.assertEqual(increment['delta_parent_equity'], 3e8)
+        self.assertNotIn('warning', increment)
         # Missing inventory must not be silently treated as 0
         balances['2025-12-31']['inventory'] = None
         res2 = quality_checks(indicators, balances, cashflow, '家电')
@@ -136,10 +142,13 @@ class CycleRiskTests(unittest.TestCase):
 
         balances['2022-12-31'].pop('parent_equity')
         balances['2022-12-31']['equity'] = 5e8
-        incomplete = quality_checks(indicators, balances, cashflow, '家电')
-        self.assertNotIn('roiic_3y', {item['key'] for item in incomplete['items']})
         balances['2025-12-31']['equity'] = 8e8
-        complete = quality_checks(indicators, balances, cashflow, '家电')
-        roiic = next(item for item in complete['items'] if item['key'] == 'roiic_3y')
-        self.assertEqual(roiic['value'], 1.0)
-        self.assertIn('合并净资产', roiic['reason'])
+        incomplete = three_year_equity_observation(indicators, balances)
+        self.assertIsNone(incomplete['value'])
+        self.assertIsNone(incomplete['delta_parent_equity'])
+        self.assertEqual(incomplete['delta_profit'], 3e6)
+        balances['2022-12-31']['parent_equity'] = 7.99e8
+        small = three_year_equity_observation(indicators, balances)
+        self.assertIsNone(small['value'])
+        self.assertEqual(small['delta_parent_equity'], 1e6)
+        self.assertEqual(small['status'], 'not_applicable')

@@ -7,7 +7,8 @@ from statistics import pstdev
 from urllib.parse import quote
 
 from hosted import PROGRAM, configure, render_page
-from public_research import current_ratio, dual_roe_diagnosis, dupont_reports, historical_ratio, public_magic
+from public_research import (current_ratio, detail_valuation, dual_roe_diagnosis, dupont_reports,
+                             historical_ratio, public_magic, three_year_equity_observation)
 import simple_data
 
 ROOT = PROGRAM.parent
@@ -66,6 +67,9 @@ def demonstration():
                          source=SOURCE,state='available',reason='') for k,v in values.items()}
         detail=dict(current=current,dual_roe=dual_roe_diagnosis(current,balances),history=history,dupont=dupont_reports(balances,income,reports),
                     overview=overview,annual=window,industry='虚构行业',
+                    valuation_reference=detail_valuation(reports,balances,income,current,
+                                                         cash_dividends={period: latest['profit'] * (index % 5 + 2) / 10}),
+                    incremental_equity_return_3y=three_year_equity_observation(reports,balances),
                     magic=public_magic(latest_quote,balances,income,period))
         rows.append(dict(code=code,name='示例·'+name,report_date=period,reports=list(reversed(list(reports.values()))),
             report_source=SOURCE,quote_time=latest_quote['time'],pe=current['pe'],**values,demo_research=detail))

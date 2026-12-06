@@ -11,6 +11,7 @@ from disclosed_roe import disclosed_roe
 from engine import trailing_value
 from lookup import read_public
 from report_selection import ReportConflict
+from valuation_reference import annual_roe_reference, incremental_equity_return, scenario_returns
 
 BEIJING = timezone(timedelta(hours=8))
 SOURCE = '东方财富'
@@ -204,34 +205,80 @@ def current_ratio(indicators, quote, today, balances=None):
     return {**result,'ratio':result['pe']/roe,'reason':'','state':'ok'}
 
 
+def ttm_roe_observation(closing, profit, balances):
+    if not closing:
+        return {'reason': '缺少可用的 TTM 报告期'}
+    opening = f'{int(closing[:4])-1}{closing[4:]}'
+    first, last = (balances.get(period, {}) for period in (opening, closing))
+    start_equity, end_equity = first.get('parent_equity'), last.get('parent_equity')
+    result = dict(opening_period=opening, closing_period=closing, opening_equity=start_equity,
+                  closing_equity=end_equity, ttm_profit=profit)
+    if not all(finite_number(value) for value in (start_equity, end_equity)):
+        return {**result, 'reason': '缺少与 TTM 利润对应的期初或期末归母净资产'}
+    if not first.get('source') or first.get('source') != last.get('source'):
+        return {**result, 'reason': '两个净资产端点的来源不能确认一致'}
+    if min(start_equity, end_equity) <= 0:
+        return {**result, 'state': 'not_applicable', 'reason': '期初或期末归母净资产非正'}
+    if not finite_number(profit):
+        return {**result, 'reason': '缺少可拼接的 TTM 归母净利润'}
+    ttm_roe = 100 * profit / mean((start_equity, end_equity))
+    if not finite_number(ttm_roe):
+        return {**result, 'reason': 'TTM ROE 无法计算'}
+    return {**result, 'ttm_roe': ttm_roe}
+
+
 def dual_roe_diagnosis(current, balances):
     """Use two disclosed parent-equity endpoints for an approximate TTM ROE."""
     if current.get('state') != 'ok':
         return {'state':'review','reason':current.get('reason') or '暂缺可比的 TTM PE 或五年 ROE'}
-    closing = current['report_date']
-    opening = f'{int(closing[:4])-1}{closing[4:]}'
-    first, last = (balances.get(period,{}) for period in (opening,closing))
-    first_equity, last_equity = (item.get('parent_equity') for item in (first,last))
-    result=dict(state='review',opening_period=opening,closing_period=closing,quote_day=current['quote_day'],
-                quote_source=current.get('quote_source'),
-                opening_equity=first_equity,closing_equity=last_equity,ttm_profit=current['ttm_profit'],
-                pe=current['pe'],historical_roe=current['roe'],historical_ratio=current['ratio'],
-                sources=[dict(period=period,ann=r.get('ann'),available_at=r.get('available_at'),source=r.get('source'))
-                         for period,r in ((opening,first),(closing,last))])
-    if not all(finite_number(value) for value in (first_equity,last_equity)):
-        return {**result,'reason':'缺少与 TTM 利润对应的期初或期末归母净资产'}
-    if not first.get('source') or first.get('source')!=last.get('source'):
-        return {**result,'reason':'两个净资产端点的来源不能确认一致'}
-    if min(first_equity,last_equity)<=0:
-        return {**result,'state':'not_applicable','reason':'期初或期末归母净资产非正'}
-    ttm_roe=100*current['ttm_profit']/mean((first_equity,last_equity))
-    if not finite_number(ttm_roe) or ttm_roe<MIN_ROE_PERCENT:
+    observation = ttm_roe_observation(current['report_date'], current['ttm_profit'], balances)
+    ttm_roe = observation.pop('ttm_roe', None)
+    endpoints = (observation['opening_period'], observation['closing_period'])
+    result=dict(**observation, quote_day=current['quote_day'],
+                quote_source=current.get('quote_source'), pe=current['pe'],
+                historical_roe=current['roe'], historical_ratio=current['ratio'],
+                sources=[dict(period=period, **{key: balances.get(period, {}).get(key)
+                                              for key in ('ann','available_at','source')})
+                         for period in endpoints])
+    result.setdefault('state', 'review')
+    if ttm_roe is None:
+        return result
+    if ttm_roe<MIN_ROE_PERCENT:
         return {**result,'state':'not_applicable','reason':'TTM ROE 非正、过小或无法计算'}
     window=[r['roe'] for r in current['roe_years']]
     return {**result,'state':'ok','ttm_roe':ttm_roe,'ttm_ratio':current['pe']/ttm_roe,
             'relative':current['roe']/ttm_roe,
             'below_ttm':sum(value<ttm_roe for value in window),'annual_count':len(window),
             'roe_min':min(window),'roe_max':max(window)}
+
+
+def detail_valuation(indicators, balances, income_at_quote, current, *,
+                     latest_announced=None, latest_annual_announced=None, cash_dividends=None):
+    """Build detail-only references. Cash dividends must be confirmed for the fiscal period."""
+    annual_periods = {period for period in indicators if period.endswith('-12-31')}
+    if latest_annual_announced:
+        annual_periods.add(latest_annual_announced)
+    roe = annual_roe_reference(annual_periods, {period: row.get('roe') for period, row in indicators.items()})
+    closing = latest_announced or max(indicators, default=None)
+    profit = trailing_value(indicators, closing, 'profit') if closing else None
+    ttm = ttm_roe_observation(closing, profit, balances)
+    annual_period = roe['annual_period']
+    scenario = scenario_returns(
+        current.get('market_cap'), income_at_quote.get(annual_period, {}).get('profit'),
+        (cash_dividends or {}).get(annual_period), roe['median_roe'],
+    )
+    return dict(roe=roe, ttm=ttm, scenario=dict(**scenario, period=annual_period, quote_day=current.get('quote_day')))
+
+
+def three_year_equity_observation(indicators, balances, latest_annual=None):
+    end = latest_annual or max((period for period in indicators if period.endswith('-12-31')), default=None)
+    if end is None:
+        return None
+    start = f'{int(end[:4])-3}-12-31'
+    return incremental_equity_return(start, end, indicators.get(start, {}).get('deduct'),
+                                     indicators.get(end, {}).get('deduct'),
+                                     balances.get(start, {}).get('parent_equity'),
+                                     balances.get(end, {}).get('parent_equity'))
 
 
 def historical_roe_inputs(indicators, filings, day):
@@ -428,7 +475,7 @@ def quality_checks(indicators, balances, cashflow, industry=None, *, name='', co
             items.append({
                 'key': 'accruals', 'label': '应计利润占比', 'period': ann_p,
                 'value': round(acc, 2), 'unit': '%', 'warning': acc > 10.0,
-                'reason': f'{ann_p} 年报 (归母净利润-经营现金流)÷总资产 = {acc:.1f}%' + ('（高于 10%，现金含金量偏弱）' if acc > 10.0 else '（正常）'),
+                'reason': f'{ann_p} 年报 (归母净利润-经营现金流)÷总资产 = {acc:.1f}%' + ('（高于 10% 提示线）' if acc > 10.0 else ''),
             })
         else:
             items.append({'key': 'accruals', 'label': '应计利润占比', 'period': ann_p, 'value': None, 'unit': '%', 'warning': None,
@@ -458,29 +505,8 @@ def quality_checks(indicators, balances, cashflow, industry=None, *, name='', co
                 'reason': f'{latest} ' + ('；'.join(parts) if parts else '缺少商誉/应收/存货明细'),
             })
 
-    # 3. 三年增量净资产回报率，两个报告期使用相同的净资产口径。
-    if len(annual) >= 4 and int(annual[-1][:4]) - int(annual[-4][:4]) == 3:
-        end_p, start_p = annual[-1], annual[-4]
-        d1, d0 = indicators[end_p].get('deduct'), indicators[start_p].get('deduct')
-        b1, b0 = balances.get(end_p, {}), balances.get(start_p, {})
-        equity_key = 'parent_equity' if all(finite_number(b.get('parent_equity')) for b in (b1,b0)) else 'equity'
-        equity_label = '归母净资产' if equity_key == 'parent_equity' else '合并净资产'
-        e1, e0 = b1.get(equity_key), b0.get(equity_key)
-        if all(finite_number(x) for x in (d1, d0, e1, e0)) and e0 > 0:
-            de = e1 - e0
-            if de > max(1e6, e0 * 0.05):
-                val = (d1 - d0) / de * 100.0
-                items.append({
-                    'key': 'roiic_3y', 'label': '三年增量净资产回报率（近似）', 'period': f'{start_p[:4]}–{end_p[:4]}',
-                    'value': round(val, 2), 'unit': '%', 'warning': val < 8.0,
-                    'reason': f'{start_p[:4]}–{end_p[:4]} Δ扣非利润÷Δ{equity_label} = {val:.1f}%' + ('（低于 8%，增量回报偏低）' if val < 8.0 else ''),
-                })
-            else:
-                items.append({'key': 'roiic_3y', 'label': '三年增量净资产回报率（近似）', 'period': f'{start_p[:4]}–{end_p[:4]}',
-                              'value': None, 'unit': '%', 'warning': None, 'reason': '三年净资产增量过小或收缩（可能因高分红/回购），增量回报率不适用'})
-
     return {'applicable': True, 'reason': '', 'items': items,
-            'note': '基于已披露合并报表原值计算，仅作研究排雷提示，不参与打分或排名。'}
+            'note': '应计利润、商誉和风险资产分别使用 10%、30%、80% 作为待复核提示线。'}
 
 
 def research_overview(indicators, balances, cashflow, ratio, day, newest_annual=None):
@@ -831,6 +857,7 @@ def fetch_analysis(sec, history=False, overview=False):
     income_now = safe(lambda:known(income,day,strict=True),{})
     magic_day = quote.get('day') or day
     balances_at_quote=safe(lambda:known(balance,magic_day,strict=True),{})
+    income_at_quote=safe(lambda:known(income,magic_day,strict=True),{})
     ratio = current_ratio(indicators,quote,today,balances_at_quote)
     magic_period = ratio.get('report_date')
     if not magic_period or (date.fromisoformat(magic_day)-date.fromisoformat(magic_period)).days>400:
@@ -838,7 +865,7 @@ def fetch_analysis(sec, history=False, overview=False):
     research={'current':ratio,'dual_roe':dual_roe_diagnosis(ratio,balances_at_quote),
               'industry':quote.get('industry'),'recent_operating':recent_operating(indicators,day,quote.get('industry')),
               'dupont':dupont_reports(balances_now,income_now,current,quote.get('industry')),
-              'magic':public_magic(quote,balances_at_quote,safe(lambda:known(income,magic_day,strict=True),{}),magic_period),
+              'magic':public_magic(quote,balances_at_quote,income_at_quote,magic_period),
               'history':None}
     if is_financial(quote.get('industry'), quote.get('name'), sec):
         research['comparison_notice']=FINANCE_RATIO_NOTICE
@@ -847,9 +874,14 @@ def fetch_analysis(sec, history=False, overview=False):
         research['history']=historical_ratio(indicators,values,today,filings=disclosed_roe(sec)) if values is not None else unavailable_history(sec)
     if history or overview:
         cash_now=safe(lambda:known(cash,day,strict=True),{})
-        research['overview']=research_overview(current,balances_now,cash_now,ratio,day,last_announced(indicators,day,annual=True))
+        latest_annual = last_announced(indicators,day,annual=True)
+        research['overview']=research_overview(current,balances_now,cash_now,ratio,day,latest_annual)
         research['annual']=annual_series(current,income_now,cash_now)
         research['quality_checks']=quality_checks(current,balances_now,cash_now,quote.get('industry'),
                                                  name=quote.get('name'),code=sec)
+        research['valuation_reference']=detail_valuation(
+            current, balances_now, income_at_quote, ratio,
+            latest_announced=last_announced(indicators,day), latest_annual_announced=latest_annual)
+        research['incremental_equity_return_3y']=three_year_equity_observation(current,balances_now,latest_annual)
     return {'rows':[with_revenue(current[period],income_now.get(period,{})) for period in periods[:12]],
             'research':research}
