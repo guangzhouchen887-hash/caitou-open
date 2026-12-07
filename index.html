@@ -73,6 +73,12 @@ tbody tr:hover{background:#f3f9f5}
 tbody tr:last-child td{border-bottom:0}
 td.num{text-align:right}
 td button{min-height:0;padding:4px 9px;border-radius:7px;font-size:.86rem}
+.action-guide{margin:0 0 12px;padding:10px 14px;border:1px solid #9dcdb0;border-left:5px solid var(--accent);border-radius:10px;background:#edf9f1;color:var(--deep);font-size:.94rem}
+.action-primary:not(:disabled){background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.action-primary:not(:disabled):hover{background:var(--deep);border-color:var(--deep)}
+.company-primary{min-height:44px;max-width:100%;white-space:normal;text-align:left}
+.company-actions{margin:0;flex-wrap:nowrap}
+#watchPanel .company-actions{flex-wrap:wrap}
 #company>h2{margin-block-end:8px}
 .detail-nav{display:flex;gap:7px;flex-wrap:wrap;margin-block:10px 12px;padding-block-end:10px;border-bottom:1px solid var(--line)}
 .detail-nav button{min-height:34px;padding:5px 12px;font-size:.85rem;border-radius:999px;background:var(--wash);border-color:var(--line)}
@@ -170,6 +176,7 @@ footer{margin-block:22px;color:var(--muted);font-size:.86rem}
  <label id="boardBasisChoice" hidden>查看口径 <select id="boardBasis"><option value="comparable">同日行情</option><option value="latest">各公司最新数据</option></select></label>
  <label id="industryChoice" hidden>行业 <select id="boardIndustry"><option value="">全部行业</option></select></label>
 </div>
+<p id="listGuide" class="action-guide" role="status" hidden></p>
 <div class="scroll" id="companies"></div>
 <div class="actions" id="pager" hidden><button id="prev">上一页</button><span id="pageText"></span><button id="next">下一页</button></div>
 </section>
@@ -177,7 +184,8 @@ footer{margin-block:22px;color:var(--muted);font-size:.86rem}
 <section id="comparePanel" hidden aria-labelledby="compareHeading">
  <h2 id="compareHeading" tabindex="-1">公司比较</h2>
  <div class="actions" id="compareSelection"></div>
- <div class="actions"><button type="button" id="runComparison" disabled>比较已选公司</button><button type="button" id="clearComparison" hidden>清空比较</button><span id="compareFeedback" role="status"></span></div>
+ <p id="compareGuide" class="action-guide"></p>
+ <div class="actions"><button type="button" id="runComparison" class="action-primary" disabled>查看比较结果</button><button type="button" id="clearComparison" hidden>清空比较</button><span id="compareFeedback" role="status"></span></div>
  <div id="compareResults" aria-live="polite"></div>
 </section>
 <section id="watchPanel" aria-label="本机观察名单"></section>
@@ -969,7 +977,7 @@ async function show(code,{name=code, updateLink=true}={}){
  }
  render();renderHistory();
  const refresh=el('button','重新查询行情与财报');refresh.type='button';
- const refreshHistory=el('button','查询历史估值');refreshHistory.type='button';refreshHistory.hidden=!online||hk;
+ const refreshHistory=el('button','查询历史估值');refreshHistory.type='button';refreshHistory.className='action-primary';refreshHistory.hidden=!online||hk;
  dataControls.append(refresh,mainStatus);historyStatus.after(refreshHistory);
  async function updateMain(preferCache=false){
   refresh.disabled=true;mainLoading=true;render();
@@ -1089,7 +1097,9 @@ function renderWatch(){
  };
  tools.append(exp,imp,picker);
  intro.append(el('summary','观察名单'+(saved.length?' · '+saved.length+' 家':'')),content,tools);
- if(!saved.length)content.append(el('small','在详情点击「加入观察名单」，可在当前浏览器回访。'));
+ const guide=el('p',saved.length?'点绿色的公司按钮，打开这家公司的详情。':'打开一家公司，再点「加入观察名单」，以后就能在这里找到它。');
+ guide.className='action-guide';
+ intro.insertBefore(guide,content);
  for(const [code,name] of saved)content.append(companyButton({code,name},true));
  intro.open=Boolean(panel.querySelector('details')?.open);
  panel.replaceChildren(intro);
@@ -1128,18 +1138,21 @@ function changeComparison(message=''){
  renderComparisonSelection(message);
 }
 function renderComparisonSelection(message){
- get('compareShortcut').textContent='比较 · '+compareSet.size+' 家';
+ const ready=compareSet.size>=2;
+ const shortcut=get('compareShortcut');
+ shortcut.textContent=(ready?'去比较':'比较')+' · '+compareSet.size+' 家';
+ shortcut.classList.toggle('action-primary',ready);
  document.querySelectorAll('[data-compare-code]').forEach(updateComparisonButton);
  const selection=get('compareSelection');
  selection.replaceChildren();
- if(!compareSet.size)selection.append(el('p','在搜索结果、今日名单或个股详情加入 2—4 家公司。'));
  for(const [code,name] of compareSet){
   const chip=el('span',name+' '+code+' '), remove=el('button','移除');
   remove.type='button';remove.setAttribute('aria-label','移除 '+name);
   remove.onclick=()=>{compareSet.delete(code);changeComparison();};
   chip.append(remove);selection.append(chip);
  }
- get('runComparison').disabled=compareSet.size<2;
+ get('compareGuide').textContent=ready?'点「查看比较结果」，把选中的公司放在一起看。':compareSet.size?'再找一家公司，点它旁边的「加入比较」。':'先在名单中挑两家公司，分别点「加入比较」。';
+ get('runComparison').disabled=!ready;
  get('clearComparison').hidden=!compareSet.size;
  if(message!==undefined)get('compareFeedback').textContent=message;
 }
@@ -1288,9 +1301,13 @@ async function compareCompanies(){
  }
 }
 function companyButton(row,offerCompare=false){
- const button=el('button',row.name===row.code?row.code:row.name+' '+row.code);button.type='button';button.onclick=()=>show(row.code,{name:row.name});
+ const label=row.name&&row.name!==row.code?row.name+' '+row.code:row.code;
+ const button=el('button','查看 '+label+' →');
+ button.type='button';
+ button.className='action-primary company-primary';
+ button.onclick=()=>show(row.code,{name:row.name});
  if(!offerCompare)return button;
- const slot=el('div');slot.className='actions';slot.style.marginTop='0';
+ const slot=el('div');slot.className='actions company-actions';
  slot.append(button,compareButton(row.code,()=>row.name));return slot;
 }
 
@@ -1403,6 +1420,9 @@ async function load({quiet=false}={}){
    if(data.market_preview)status.textContent+=' 当前为本机研究预览。';
    if(!demoMode&&!online)status.textContent+=' 当前可查内置年报，本站未开启联网。';
   }
+  const guide=get('listGuide');
+  guide.hidden=!data.rows.length;
+  guide.textContent=code?'找到 '+data.total+' 家公司。点带公司名称的「查看」按钮，打开详情和财报。':'想看哪家公司，就点它那一行的「查看」按钮。';
   const featured=get('filingSamples');
   featured.replaceChildren();
   featured.hidden=!data.featured?.length;
@@ -1466,7 +1486,9 @@ fillFilters(storage.get('lastFilters',{}));
 applied={...readFilters()};
 form.onsubmit=e=>{
  e.preventDefault();
+ form.oninput();
  applied={q:get('q').value.trim(),market:get('searchMarket').value,...readFilters()};
+ get('listGuide').hidden=true;
  storage.set('lastFilters',readFilters());page=1;closeCompany();
  const code=companyCode(applied.q);
  if(online&&!demoMode&&code&&!applied.market&&/^(?:(?:00|30|60|68)\d{4}|920\d{3})$/.test(code)){
@@ -1479,7 +1501,7 @@ form.onsubmit=e=>{
   void show(code);
  }else void load();
 };
-form.oninput=()=>get('searchBtn').textContent=hasFilters(readFilters())?'应用筛选':'查询';
+form.oninput=()=>get('searchBtn').textContent=get('q').value.trim()?'查询公司':hasFilters(readFilters())?'应用筛选':'查询';
 form.oninput();
 get('prev').onclick=()=>{page--;load();};get('next').onclick=()=>{page++;load();};
 load().then(()=>{const code=readPermalink();if(code)void show(code,{updateLink:false});});
