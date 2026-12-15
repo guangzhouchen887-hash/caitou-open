@@ -171,13 +171,16 @@ def recent_operating(rows, day, industry):
 
 
 def current_ratio(indicators, quote, today, balances=None):
-    from simple_data import iso_day
+    from simple_data import iso_day, number
     result = dict(ratio=None, pe=None, roe=None, quote_time=quote.get('time'), quote_day=quote.get('day'),
                   quote_source=quote.get('source'), report_date=None)
     day, cap = quote.get('day'), quote.get('cap')
     quote_day = iso_day(day)
     if not quote_day or not cap or cap <= 0 or not 0 <= (today-quote_day).days <= 7:
         return {**result, 'reason': '缺少有效市值时点，或行情超过七个自然日', 'state':'upstream_unavailable'}
+    quote_price = number(quote.get('price'))
+    if quote_price is not None and quote_price > 0:
+        result['price'] = quote_price
     reports = known(indicators, day, strict=True)
     period = max(reports, default='')
     visible = last_announced(indicators, day)
@@ -629,11 +632,15 @@ def market_quote(sec, today):
     if exchange not in ('SH','SZ'):
         return {}
     secid=('1.' if exchange=='SH' else '0.')+code
-    def verified(market,dt,industry,source,name=''):
+    def verified(market,dt,industry,source,name='',price=None):
         if (market and market>0 and dt <= datetime.now(BEIJING)+timedelta(minutes=5)
                 and dt.weekday()<5 and 0 <= (today-dt.date()).days <= 7):
-            return {'cap':market,'day':dt.date().isoformat(),'time':dt.isoformat(),
-                    'industry':str(industry or ''),'source':source,'name':str(name or '').strip()}
+            out={'cap':market,'day':dt.date().isoformat(),'time':dt.isoformat(),
+                 'industry':str(industry or ''),'source':source,'name':str(name or '').strip()}
+            p=number(price)
+            if p is not None and p > 0:
+                out['price']=p
+            return out
         return {}
 
     def get(endpoint,params):
@@ -652,13 +659,13 @@ def market_quote(sec, today):
             return None
 
     try:
-        rows = get('ulist.np/get',{'secids':secid,'fields':'f12,f14,f20,f124,f100','fltt':2}).get('diff') or []
+        rows = get('ulist.np/get',{'secids':secid,'fields':'f12,f14,f20,f124,f100,f2','fltt':2}).get('diff') or []
         if isinstance(rows,dict):
             rows=rows.values()
         for row in rows:
             stamp = number(row.get('f124'))
             if row.get('f12') == code and stamp and stamp > 0:
-                quote=verified(number(row.get('f20')),datetime.fromtimestamp(stamp,BEIJING),row.get('f100'),SOURCE,row.get('f14'))
+                quote=verified(number(row.get('f20')),datetime.fromtimestamp(stamp,BEIJING),row.get('f100'),SOURCE,row.get('f14'),row.get('f2'))
                 if quote:return quote
     except (OSError,ValueError,OverflowError):
         pass
@@ -668,7 +675,7 @@ def market_quote(sec, today):
         if len(values)>45 and values[2]==code:
             cap=number(values[45])
             stamp=datetime.strptime(values[30],'%Y%m%d%H%M%S').replace(tzinfo=BEIJING)
-            quote=verified(cap*1e8 if cap else None,stamp,None,'腾讯行情',values[1])
+            quote=verified(cap*1e8 if cap else None,stamp,None,'腾讯行情',values[1],values[3])
             if quote:
                 quote['industry']=fallback_industry()
                 return quote

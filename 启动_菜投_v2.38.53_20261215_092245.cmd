@@ -1,7 +1,7 @@
 @echo off
 setlocal
 chcp 65001 >nul
-title Caitou v2.38.52 2026-12-06 10:17:30 CST
+title Caitou v2.38.53 2026-12-15 09:22:45 CST
 cd /d "%~dp0"
 set "CAITOU_PUBLIC_SNAPSHOT="
 if not defined PORT set "PORT=8056"

@@ -169,7 +169,39 @@ def dupont(reports):
                            missing=missing,reported_roe=reported_roe,source=row.get('source')))
     return result
 
-def filter_result(rows,limits,scope,exclude_deterioration=False):
+def board_of(code):
+    text = str(code or '').strip().split('.')[0]
+    if text.startswith(('600','601','603','605','000','001','002','003')):
+        return '沪深主板'
+    if text.startswith(('300','301')):
+        return '创业板'
+    if text.startswith(('688','689')):
+        return '科创板'
+    if len(text) == 6 and text.isdigit() and (text.startswith('920') or text[0] in ('8','4')):
+        return '北交所'
+    return '其他'
+
+
+def parse_personal_filters(get, hk_search=False):
+    main_board_only = not hk_search and get('main_board_only') == '1'
+    max_lot_raw = '' if hk_search else get('max_lot_cost')
+    roe_cap_raw = '' if hk_search else get('roe_cap')
+    max_lot_cost = None
+    if max_lot_raw:
+        max_lot_cost = number(max_lot_raw)
+        if max_lot_cost is None or max_lot_cost <= 0:
+            raise ValueError('每 100 股金额上限须为正数')
+    roe_cap = None
+    if roe_cap_raw:
+        roe_cap = number(roe_cap_raw)
+        if roe_cap is None or not 0 < roe_cap <= 100:
+            raise ValueError('ROE 封顶须在 0 到 100% 之间')
+        if not get('ratio'):
+            raise ValueError('设置 ROE 封顶时，请同时填写市赚率上限')
+    return main_board_only, max_lot_cost, roe_cap
+
+
+def filter_result(rows,limits,scope,exclude_deterioration=False,*,main_board_only=False,max_lot_cost=None,roe_cap=None):
     matched, excluded = [], []
     missing = operating_review = uncached = 0
     for row in rows:
@@ -188,8 +220,43 @@ def filter_result(rows,limits,scope,exclude_deterioration=False):
         if severe:
             reasons.append({'key':'recent_operating','state':'excluded','value':signal.get('yoy'),
                             'target':None,'reason':signal.get('reason'),'period':signal.get('period')})
+        current = (row.get('research') or {}).get('current') or {}
+        if main_board_only:
+            board = row.get('board') or board_of(row.get('code'))
+            if board != '沪深主板':
+                reasons.append({'key':'main_board_only','state':'excluded','value':None,'target':None,
+                                'reason':f'非沪深主板（{board}）'})
+        if max_lot_cost is not None:
+            price = number(row.get('price'))
+            if price is None:
+                price = number(current.get('price'))
+            if row.get('stale') or price is None or price <= 0:
+                reasons.append({'key':'max_lot_cost','state':'missing','value':None,'target':max_lot_cost,
+                                'reason':'行情过期或缺少有效股价，无法核算每 100 股金额'})
+            elif price * 100 > max_lot_cost + 1e-9:
+                lot_cost = round(price * 100, 2)
+                reasons.append({'key':'max_lot_cost','state':'excluded','value':lot_cost,'target':max_lot_cost,
+                                'reason':f'每 100 股约 {lot_cost:,.0f} 元，高于上限 {max_lot_cost:,.0f} 元'})
+        if roe_cap is not None and 'ratio' in limits:
+            roe = number(current.get('roe', row.get('roe')))
+            pe = number(row.get('pe'))
+            if pe is None:
+                pe = number(current.get('pe'))
+            if roe is None or roe <= 0:
+                reasons.append({'key':'roe_cap','state':'missing','value':None,'target':limits['ratio'],
+                                'reason':'缺少有效五年 ROE 均值，无法核算封顶市赚率'})
+            elif roe > roe_cap:
+                if pe is None or pe <= 0:
+                    reasons.append({'key':'roe_cap','state':'missing','value':None,'target':limits['ratio'],
+                                    'reason':'缺少有效 TTM PE，无法核算 ROE 封顶市赚率'})
+                else:
+                    capped = pe / roe_cap
+                    if capped > limits['ratio'] + 1e-9:
+                        reasons.append({'key':'roe_cap','state':'excluded','value':round(capped,4),'target':limits['ratio'],
+                                        'reason':f'ROE封顶 {roe_cap:g}% 后市赚率 {capped:.2f}，高于门槛 {limits["ratio"]:g}'})
         if reasons:
-            state = 'missing' if not severe and any(r['state']=='missing' for r in reasons) else 'excluded'
+            has_excluded = any(r['state']=='excluded' for r in reasons)
+            state = 'missing' if not severe and not has_excluded and any(r['state']=='missing' for r in reasons) else 'excluded'
             missing += state=='missing'
             is_uncached = state=='missing' and bool(row.get('uncached'))
             uncached += is_uncached
@@ -219,6 +286,7 @@ def list_rows(params, *, daily=False, defer_filters=False):
     if market=='HK' and re.fullmatch(r'[0-9]{6}',q):
         raise ValueError('港股股票代码最多五位，请切换到 A 股搜索六位代码。')
     exclude_deterioration=not hk_search and get('exclude_deterioration')=='1'
+    main_board_only, max_lot_cost, roe_cap = parse_personal_filters(get, hk_search)
     limits={key:number(get(key)) for key in FILTERS if not hk_search and get(key)}
     if any(v is None or (k in ('std','ratio','debt') and v<0) or
            (k=='positive' and (not v.is_integer() or not 0<=v<=5)) for k,v in limits.items()):
@@ -265,7 +333,12 @@ def list_rows(params, *, daily=False, defer_filters=False):
     rows = []
     for r in data:
         if not hk_search and q and q not in r['code'] and q not in search_key(r['name']):continue
-        summary={k:r.get(k) for k in ('code','name','report_date','quote_time','roe','ratio',*limits)}
+        summary={k:r.get(k) for k in ('code','name','report_date','quote_time','roe','ratio','pe','price',*limits)}
+        if not hk_search:
+            summary['board']=board_of(r['code'])
+        p_val=number(summary.get('price'))
+        if p_val is not None and p_val>0:
+            summary['lot_cost']=round(p_val*100,2)
         if hk_search:
             summary.update(market='HK',exchange='HKEX',source_url=r['source_url'])
         summary['has_reports']=bool(r.get('reports') or r.get('market_review',{}).get('metrics'))
@@ -290,8 +363,10 @@ def list_rows(params, *, daily=False, defer_filters=False):
     scope=('港股搜索结果' if hk_search else ('今日 '+str(len(rows))+' 家轮换样本') if day and online_enabled else
            '当前已收录样本' if not q else '本次公司搜索结果')
     excluded, filter_summary = [], None
-    if (limits or exclude_deterioration) and not defer_filters:
-        rows, excluded, filter_summary=filter_result(rows,limits,scope,exclude_deterioration)
+    if (limits or exclude_deterioration or main_board_only or max_lot_cost is not None or roe_cap is not None) and not defer_filters:
+        rows, excluded, filter_summary=filter_result(
+            rows,limits,scope,exclude_deterioration,
+            main_board_only=main_board_only,max_lot_cost=max_lot_cost,roe_cap=roe_cap)
     page_size=LIMIT if day else 25
     page=max(1,min(int(page),max(1,(len(rows)+page_size-1)//page_size)))
     cutoff=meta.get('cutoff') or max((r.get('report_date') or '' for r in starter_snapshot()),default='') or None
@@ -541,6 +616,18 @@ def attach_research(row,data):
     for key,metric in research.get('overview',{}).items():
         if key in FILTERS:
             row[key]=metric.get('value')
+    current = research.get('current') or {}
+    if current:
+        for key in ('pe', 'price', 'lot_cost'):
+            row.pop(key, None)
+    pe_val = number(current.get('pe'))
+    if pe_val is not None and pe_val > 0:
+        row['pe'] = pe_val
+    price_val = number(current.get('price'))
+    if price_val is not None and price_val > 0:
+        row['price'] = price_val
+        row['lot_cost'] = round(price_val * 100, 2)
+    row.setdefault('board', board_of(row.get('code')))
 
 
 def online(code, history=False, cache_only=False, prefer_cache=False):
@@ -633,6 +720,7 @@ def public_list(params):
     day = result['daily_date']
     if not day or not result['online']:
         return result
+    main_board_only, max_lot_cost, roe_cap = parse_personal_filters(lambda k: params.get(k,[''])[0].strip())
     codes = [row['code'] for row in result['rows']]
     saved_reports = {code: cached_research(code) for code in codes}
     with DAILY_LOCK:
@@ -671,9 +759,10 @@ def public_list(params):
     result['daily_reports'] = sum(bool(report and report.get('rows')) for report in reports.values())
     result['daily_failed'] = len(failed)
     result['daily_retry_seconds'] = max(1,math.ceil(next_retry-now)) if next_retry is not None else None
-    if filters or exclude_deterioration:
+    if filters or exclude_deterioration or main_board_only or max_lot_cost is not None or roe_cap is not None:
         rows, excluded, summary=filter_result(result['rows'],{key:number(value[0]) for key,value in filters.items()},
-                                             result['scope'],exclude_deterioration)
+                                             result['scope'],exclude_deterioration,
+                                             main_board_only=main_board_only,max_lot_cost=max_lot_cost,roe_cap=roe_cap)
         result.update(rows=rows,total=len(rows),excluded_rows=excluded,filter_summary=summary)
     boards=rank_daily(result['rows'],board_observations(codes,day))
     result['boards']=boards

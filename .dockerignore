@@ -10,3 +10,5 @@
 !program/VERSION.json
 !program/demo_snapshot.json
 !program/filing_sample.json
+!program/pr_change.js
+!program/research_backtest.html

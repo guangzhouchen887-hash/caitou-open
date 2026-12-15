@@ -52,7 +52,7 @@ def demonstration():
         period='2025-12-31'
         latest=reports[period]
         latest_quote=dict(day=DAY.isoformat(),time=f'{DAY.isoformat()}T15:00:00+08:00',
-            source='虚构行情',industry='演示制造',cap=latest['profit']*(10+index%11))
+            source='虚构行情',industry='演示制造',cap=latest['profit']*(10+index%11),price=round(18+index*5.5,2))
         current=current_ratio(list(reports.values()),latest_quote,DAY,balances)
         history=historical_ratio(list(reports.values()),[
             {'date':day,'value':12+index%10+offset*((index%4)-1)}
@@ -72,7 +72,7 @@ def demonstration():
                     incremental_equity_return_3y=three_year_equity_observation(reports,balances),
                     magic=public_magic(latest_quote,balances,income,period))
         rows.append(dict(code=code,name='示例·'+name,report_date=period,reports=list(reversed(list(reports.values()))),
-            report_source=SOURCE,quote_time=latest_quote['time'],pe=current['pe'],**values,demo_research=detail))
+            report_source=SOURCE,quote_time=latest_quote['time'],pe=current['pe'],price=latest_quote['price'],**values,demo_research=detail))
     return dict(metadata={'demo':True,'demo_day':DAY.isoformat(),'cutoff':'2025-12-31',
                           'source':'菜投虚构演示数据'},rows=rows)
 
@@ -97,22 +97,57 @@ async function api(path){
   return {...data,rows:[],total:0,query:q,daily_date:null,lookup_notice:'离线演示只包含虚构 A 股样本，查询港股请打开网页版。'};
  }
  const limits=Object.entries(Object.fromEntries(url.searchParams)).filter(([k,v])=>v!==''&&Object.hasOwn(filterLabels,k));
+ const limitMap=Object.fromEntries(limits.map(([k,v])=>[k,Number(v)]));
  const checkOperating=url.searchParams.get('exclude_deterioration')==='1';
- if(q||limits.length||checkOperating){
+ const mainBoardOnly=url.searchParams.get('main_board_only')==='1';
+ const maxLotRaw=url.searchParams.get('max_lot_cost')||'';
+ const roeCapRaw=url.searchParams.get('roe_cap')||'';
+ const maxLot=maxLotRaw?Number(maxLotRaw):null;
+ const roeCap=roeCapRaw?Number(roeCapRaw):null;
+ if(roeCap!=null&&limitMap.ratio==null)throw Error('设置 ROE 封顶时，请同时填写市赚率上限');
+ if(roeCap!=null&&!(roeCap>0&&roeCap<=100))throw Error('ROE 封顶须大于 0 且不超过 100%');
+ if(maxLot!=null&&!(Number.isFinite(maxLot)&&maxLot>0))throw Error('每 100 股金额上限须为正数');
+ const hasPersonal=mainBoardOnly||maxLot!=null||roeCap!=null;
+ if(q||limits.length||checkOperating||hasPersonal){
   const pool=q?Object.values(offline.companies).filter(r=>r.code.includes(q)||r.name.toLowerCase().includes(q)):data.rows;
   data.excluded_rows=[];
   data.rows=pool.filter(r=>{
    const reasons=limits.flatMap(([k,v])=>r[k]==null?[{key:k,state:'missing',value:null,target:Number(v)}]:
     (['roe','cash','positive'].includes(k)?r[k]<Number(v):r[k]>Number(v))?[{key:k,state:'excluded',value:r[k],target:Number(v)}]:[]);
+   if(mainBoardOnly){
+    const b=r.board||boardOf(r.code);
+    if(b!=='沪深主板')reasons.push({key:'main_board_only',state:'excluded',value:null,target:null,reason:'非沪深主板（'+b+'）'});
+   }
+   if(maxLot!=null&&Number.isFinite(maxLot)){
+    const pv=numeric(r.price)?r.price:numeric(r.research?.current?.price)?r.research.current.price:null;
+    if(!pv||pv<=0)reasons.push({key:'max_lot_cost',state:'missing',value:null,target:maxLot,reason:'缺少有效股价，无法核算每 100 股金额'});
+    else if(pv*100>maxLot+1e-9){
+     const lc=Math.round(pv*100);
+     reasons.push({key:'max_lot_cost',state:'excluded',value:lc,target:maxLot,reason:'每 100 股约 '+lc.toLocaleString('zh-CN')+' 元，高于上限 '+Math.round(maxLot).toLocaleString('zh-CN')+' 元'});
+    }
+   }
+   if(roeCap!=null&&Number.isFinite(roeCap)&&limitMap.ratio!=null){
+    const rv=numeric(r.roe)?r.roe:null;
+    const pv=numeric(r.pe)?r.pe:numeric(r.research?.current?.pe)?r.research.current.pe:null;
+    if(rv==null||rv<=0)reasons.push({key:'roe_cap',state:'missing',value:null,target:limitMap.ratio,reason:'缺少有效五年 ROE 均值，无法核算封顶市赚率'});
+    else if(rv>roeCap){
+     if(!pv||pv<=0)reasons.push({key:'roe_cap',state:'missing',value:null,target:limitMap.ratio,reason:'缺少有效 TTM PE，无法核算 ROE 封顶市赚率'});
+     else{
+      const capped=pv/roeCap;
+      if(capped>limitMap.ratio+1e-9)reasons.push({key:'roe_cap',state:'excluded',value:Number(capped.toFixed(4)),target:limitMap.ratio,reason:'ROE封顶 '+roeCap+'% 后市赚率 '+capped.toFixed(2)+'，高于门槛 '+limitMap.ratio});
+     }
+    }
+   }
    if(!reasons.length)return true;
-   data.excluded_rows.push({code:r.code,name:r.name,filter_state:reasons.some(e=>e.state==='missing')?'missing':'excluded',filter_reasons:reasons});
+   const hasEx=reasons.some(e=>e.state==='excluded');
+   data.excluded_rows.push({code:r.code,name:r.name,filter_state:!hasEx&&reasons.some(e=>e.state==='missing')?'missing':'excluded',filter_reasons:reasons});
    return false;
   });
   data.rows=data.rows.map(r=>({...r,has_reports:true}));
   data.total=data.rows.length;delete data.boards;
   data.query=q;
   data.scope=q?'本次公司搜索结果':'今日演示样本';
-  if(limits.length||checkOperating){
+  if(limits.length||checkOperating||hasPersonal){
    const missing=data.excluded_rows.filter(r=>r.filter_state==='missing').length;
    data.filter_summary={scope:data.scope,before:pool.length,matched:data.rows.length,excluded:data.excluded_rows.length-missing,missing};
    if(checkOperating)data.filter_summary.operating_review=data.rows.length;
