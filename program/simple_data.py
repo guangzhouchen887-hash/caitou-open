@@ -749,7 +749,9 @@ def online(code, history=False, cache_only=False, prefer_cache=False):
             old_history=saved.get('research',{}).get('history') or {}
             if history_result.get('state')=='upstream_unavailable' and old_history.get('points'):
                 raise RuntimeError(history_result.get('reason') or '历史估值来源暂不可用。')
-    except Limited:
+    except Limited as error:
+        if saved:
+            return {**saved,'cached':True,'stale':True,'refresh_error':str(error),'retry_after':error.retry_after}
         raise
     except (RuntimeError,ValueError,OSError) as error:
         if saved:

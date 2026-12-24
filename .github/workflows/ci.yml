@@ -14,5 +14,6 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -B -m unittest discover
+      - run: node test_pool.cjs
       - run: python -B build_demo.py
       - run: git diff --exit-code -- index.html program/demo_snapshot.json

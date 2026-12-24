@@ -198,7 +198,7 @@ async function api(path){
 """.replace('__DATA__',encode(offline).replace('<','\\u003c'))
     page=render_page(standalone=True)
     start=page.index('async function api(')
-    end=page.index('function table(',start)
+    end=page.index('function evidenceStrip(',start)
     page=page[:start]+script+page[end:]
     icon=quote((PROGRAM/'caitou-logo.svg').read_text('utf-8'),safe='')
     (ROOT/'index.html').write_text(page.replace('/api/caitou-logo.svg','data:image/svg+xml,'+icon),'utf-8',newline='\n')

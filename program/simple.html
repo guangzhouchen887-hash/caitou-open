@@ -224,11 +224,28 @@ footer{margin-block:22px;color:var(--muted);font-size:.86rem}
  td,th{padding:8px}
 }
 @media(max-width:340px){.overview{grid-template-columns:1fr}.query-trail ol{grid-template-columns:1fr}}
+.data-evidence{background:var(--wash);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:0 0 14px}
+.data-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:12px;margin:12px 0}
+.data-grid strong{display:block;overflow-wrap:anywhere;font-size:14px}
+#pool{margin:14px 0;border:1px solid var(--line);border-radius:12px;padding:13px 16px;background:var(--paper)}
+#poolCount{font-size:13px;color:var(--accent);background:var(--wash);border-radius:12px;padding:3px 9px}
+#pool .actions{margin:10px 0;flex-wrap:wrap}
+.pool-entry{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#pool textarea{flex:1 1 260px;max-width:100%;min-width:0;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit;resize:vertical}
+#poolLimits{background:var(--wash);border-radius:10px;padding:12px}
+#poolLimits input{display:block;width:100%;margin-top:5px}
+#poolNote{color:var(--accent);font-weight:600}
+#pool label{font-size:14px;color:var(--muted)}
+#pool select,#pool input{max-width:100%}
+#pool .scroll{max-height:460px}
+#poolResults th{white-space:nowrap}
+#poolResults td{max-width:230px;overflow-wrap:anywhere}
+#pool [hidden]{display:none!important}
 </style>
 <header class="masthead">
  <div class="brand"><div class="brand-name"><img src="/api/caitou-logo.svg" alt="" width="58" height="58"><h1>菜投</h1></div><a class="source-link" href="https://github.com/guangzhouchen887-hash/caitou-open" target="_blank" rel="noopener noreferrer">GitHub 源码</a></div>
  <p class="lead">把估值、盈利质量和 ROE 来源放在一起看。</p>
- <p id="demoBanner" hidden><strong>离线演示 · 全部数据为虚构示例</strong>。可以切换三榜，或搜索「青禾制造」看完整详情。</p>
+ <p id="demoBanner" hidden><strong>离线演示 · 内置数据为虚构示例，导入内容来自本机</strong>。可以切换三榜，或搜索「青禾制造」看完整详情。</p>
 __ENTRY_LINK__
 </header>
 <nav id="workflowBar" aria-label="三步研究流程">
@@ -275,6 +292,38 @@ __ENTRY_LINK__
   <div class="filter-footer"><button type="button" id="applyFiltersNow" class="action-primary">应用筛选</button><button type="button" id="applyD2Preset">一键填入 D2.2 基准参考参数</button><button type="button" id="saveFramework">保存我的框架</button><button type="button" id="applyFramework">填入我的框架</button><button type="button" id="clearFramework">清空条件</button><small id="frameworkNotice" role="status"></small></div>
  </details>
 </form>
+<details id="pool">
+ <summary>我的股票池 <span id="poolCount">0 家</span></summary>
+ <p class="sub">粘贴 A 股代码，或导入自选股、菜投桌面版导出的 CSV。文件和筛选仅在本机处理。主动查详情或补数时才向服务发送相应代码。</p>
+ <div class="pool-entry">
+  <textarea id="poolCodes" aria-label="批量股票代码" placeholder="000333，600519，600036&#10;支持空格、逗号和换行" rows="2" maxlength="150000"></textarea>
+  <div class="actions">
+   <button id="poolAdd" class="action-primary">加入股票池</button>
+   <button id="poolImport">导入 CSV</button><input type="file" id="poolFile" accept=".csv,text/csv" hidden>
+  </div>
+ </div>
+ <div class="actions">
+  <label>组合名称 <input id="poolName" placeholder="如 现金流观察" maxlength="32"></label>
+  <button id="poolSave">另存到本机</button>
+  <select id="poolSaved" aria-label="已保存的组合"><option value="">选择本机组合</option></select>
+  <button id="poolOpen">载入</button><button id="poolDelete">删除存档</button>
+ </div>
+ <div id="poolTools" hidden>
+  <div class="data-grid" id="poolLimits">
+   <label>五年 ROE 最低 %<input type="number" step="any" id="poolRoe" placeholder="不限"></label>
+   <label>市赚率上限<input type="number" step="any" id="poolRatio" placeholder="不限"></label>
+   <label>负债率上限 %<input type="number" step="any" id="poolDebt" placeholder="不限"></label>
+   <label>现金流 / 利润最低<input type="number" step="any" id="poolCash" placeholder="不限"></label>
+  </div>
+  <div class="actions">
+   <button id="poolFetch">联网补数</button><button id="poolReset">重置条件</button><button id="poolClear">清空当前池</button>
+  </div>
+  <p class="sub">各行按自己的数据日期筛选，缺少已设指标的公司单列计数。补数仅查代码名单，每次最多 20 家，保留桌面快照原值。</p>
+ </div>
+ <p role="status" id="poolNote"></p>
+ <div id="poolResults"></div>
+ <div id="poolPages" class="actions" hidden><button id="poolPrev">上一页</button><span id="poolPage"></span><button id="poolNext">下一页</button></div>
+</details>
 <div class="actions sample-shelf" id="filingSamples" hidden aria-label="可直接查看的年报"></div>
 <h2 id="list-title">每日 20 家</h2>
 <p id="historyFocus" class="sub" hidden>历史估值重点样本 4 家：<a href="#code=000333">美的集团</a>、<a href="#code=600519">贵州茅台</a>、<a href="#code=002032">苏泊尔</a>、<a href="#code=600036">招商银行</a>。每日名单按当前数据轮换，各公司的历史证据覆盖以详情为准。</p>
@@ -367,7 +416,7 @@ const storage={
 };
 const detailsCache=new Map(), dailyRows=new Map();
 let watchMode=null, watched={}, compareSet=new Map(), compareSerial=0;
-async function api(path){const response=await fetch(path,{signal:AbortSignal.timeout(32000)});const data=await response.json();if(!response.ok)throw Error(data.error||'暂时无法读取');return data;}
+__QUERY_JS__
 function table(headers,rows){
  const t=el('table'),h=el('tr'),thead=el('thead'),body=el('tbody');headers.forEach(v=>{const th=el('th',v);th.scope='col';h.append(th);});thead.append(h);t.append(thead);
  for(const values of rows){const r=el('tr');values.forEach(v=>{const cell=el('td',v instanceof Node?null:v??'—');if(v instanceof Node)cell.append(v);else if(/^-?[\d,.]+(?:%| 倍)?$/.test(v??''))cell.className='num';r.append(cell);});body.append(r);}
@@ -1070,7 +1119,7 @@ function cycleRiskControls(code,id,getIndustry=()=>''){
    const industry=getIndustry()||'';
    const query=new URLSearchParams({code});
    if(industry)query.set('industry',industry);
-   const data=await api('/api/cycle-risk?'+query);
+   const data=await api('/api/cycle-risk?'+query,code);
    if(id!==detailSerial)return;
    const parts=[data.reason||'报告期 '+(data.period||'未取得')+' · '+(data.source||'公开财报')];
    if(data.tri_state_summary)parts.push(data.tri_state_summary);
@@ -1085,7 +1134,7 @@ function cycleRiskControls(code,id,getIndustry=()=>''){
    if(rows.length)scroll.append(table(['指标','状态','输入与计算结果','预警条件'],rows));
    result.replaceChildren(scroll);
   }catch(error){if(id===detailSerial)status.textContent='未能刷新：'+error.message;}
-  finally{button.disabled=false;}
+  finally{button.disabled=false;if(remaining())cooldown(button,status);}
  };
  return panel;
 }
@@ -1122,7 +1171,7 @@ async function show(code,{name=code, updateLink=true}={}){
  code=companyCode(code);
  if(!code)return;
  const hk=isHongKong(code), encoded=encodeURIComponent(code);
- const id=++detailSerial;
+ cancelDetail(code);const id=++detailSerial;
  if(updateLink)writePermalink(code);
  company.hidden=false;
  let displayName=companyCode(name)===code?code:name;
@@ -1150,6 +1199,13 @@ async function show(code,{name=code, updateLink=true}={}){
  research.append(blocks.overview,dataControls,blocks.profit,blocks.dupont,...(hk?[]:[historyStatus,blocks.valuation,blocks.magic]),blocks.source);
  const initial=dailyRows.get(code);
  let snapshot={...initial,code,name:displayName}, main=detailsCache.get(code), filings=null, mainLoading=false, fetchedHistory=false;
+ let refreshFailed=false;
+ const evidence=el('div');
+ function updateEvidence(){
+  const previous=evidence.firstChild?.open;
+  const info=evidenceStrip(snapshot,main?.rows?.length?main:filings||main,historical,mainLoading,refreshFailed);
+  info.open=!!previous;evidence.replaceChildren(info);
+ }
  const currentIndustry=()=>main?.research?.industry||snapshot?.industry||snapshot?.research?.industry||'';
  if(online&&!hk&&/^(?:00|30|60|68)\d{4}$/.test(code))blocks.profit.after(cycleRiskControls(code,id,currentIndustry));
  const trail=companyQueryTrail(online&&!hk,()=>id===detailSerial);
@@ -1168,7 +1224,7 @@ async function show(code,{name=code, updateLink=true}={}){
  if(!hk)blocks.overview.after(drivers);
  function render(){
   const available=main?.rows?.length?main:filings||main;
-  renderFinancials(blocks,snapshot,available,mainLoading);
+  updateEvidence();renderFinancials(blocks,snapshot,available,mainLoading);blocks.overview.prepend(evidence);
   const notice=main?.research?.comparison_notice||snapshot.research?.comparison_notice||
    (code==='600036'?'金融行业单独研究，市赚率用于个股历史观察。':'');
   if(notice)blocks.overview.prepend(el('p',notice));
@@ -1182,6 +1238,7 @@ async function show(code,{name=code, updateLink=true}={}){
   }
  }
  function renderHistory(){
+  updateEvidence();
   if(hk)return;
   blocks.valuation.replaceChildren(showRatioHistory(historical,historyLoading));
   const points=(historical?.points||[]).map(p=>({day:p.quote_date,ratio:p.ratio,pe:p.pe,roe:p.roe,
@@ -1198,12 +1255,29 @@ async function show(code,{name=code, updateLink=true}={}){
  const refreshHistory=el('button','查询历史估值');refreshHistory.type='button';refreshHistory.className='action-primary';refreshHistory.hidden=!online||hk;
  dataControls.append(refresh,mainStatus);historyStatus.after(refreshHistory);
  async function updateMain(preferCache=false){
+  if(mainLoading)return;
   refresh.disabled=true;mainLoading=true;render();
   trail.mark('financial',main?'正在更新，旧结果可看':'正在查询上游',true);
   mainStatus.textContent=main?'正在更新，仍可查看上次结果。':'正在读取行情、六项指标、盈利及杜邦。';
   try{
-   const data=await api('/api/akshare_financials?history=0&code='+encoded+(preferCache?'&prefer_cache=1':''));
+   let fresh=null;
+   if(preferCache&&!main){
+    const saved=await api('/api/akshare_financials?history=0&code='+encoded+'&cache=1',code).catch(()=>null);
+    if(id!==detailSerial)return;
+    if(saved?.cached){
+     main=saved;if(!saved.stale)fresh=saved;
+     historical=historical||saved.research?.history;
+     mainStatus.textContent='已显示缓存，正在核对更新。';render();renderHistory();
+    }
+   }
+   if(preferCache&&!fresh){
+    if(remaining())throw Error('联网查询暂时限流，稍后可重试。');
+    await new Promise(resolve=>setTimeout(resolve,180));
+    if(id!==detailSerial)return;
+   }
+   const data=fresh||await api('/api/akshare_financials?history=0&code='+encoded+(preferCache?'&prefer_cache=1':''),code);
    if(id!==detailSerial)return;
+   refreshFailed=false;
    if(hk&&data.research?.history?.reason)historical=data.research.history;
    main={...data,research:{...data.research,history:historical}};
    if(displayName===code)updateName(data.name);
@@ -1215,12 +1289,25 @@ async function show(code,{name=code, updateLink=true}={}){
    if(!data.stale&&listedCodes.has(code)&&(displayedDaily||applied.exclude_deterioration==='1'))
     void load({quiet:true}).then(()=>{if(id===detailSerial)render();});
   }catch(e){if(id===detailSerial){
+   refreshFailed=true;
    const hasSaved=Boolean(main?.rows?.length||filings?.rows?.length||snapshot.reports?.length);
    trail.mark('financial',hasSaved?'查询失败，档案可看':'查询失败，可重试');
    mainStatus.textContent=(hasSaved?'联网更新未完成，仍可查看已保存财报。':'这次未取得联网财报，本站可能没有这家公司的历史快照。')+e.message;
    if(!hk&&/^(?:00|30|60|68)\d{4}$/.test(code))mainStatus.textContent+=' 可展开「周期风险」单独读取财报。';
   }}
-  finally{refresh.disabled=false;mainLoading=false;if(id===detailSerial)render();}
+  finally{
+   refresh.disabled=false;mainLoading=false;
+   if(id===detailSerial){
+    render();
+    if(remaining())cooldown(refresh,mainStatus);
+    if(!hk){
+     if(main?.rows?.length)trail.mark('filings','已显示保存财报');
+     else if(!remaining()&&!filings)void loadFilings();
+     else if(filings)trail.mark('filings','已显示保存财报');
+     else trail.mark('filings','限流中，稍后重试');
+    }
+   }
+  }
  }
  async function updateHistory(){
   historyLoading=true;
@@ -1228,7 +1315,7 @@ async function show(code,{name=code, updateLink=true}={}){
   refreshHistory.hidden=true;historyStatus.textContent=historical?.points?.length?'正在更新历史市赚率，仍可查看上次结果。':'正在查询历史市赚率…';
   renderHistory();
   try{
-   const data=await api('/api/akshare_financials?section=history&code='+encoded);
+   const data=await api('/api/akshare_financials?section=history&code='+encoded,code);
    if(id!==detailSerial)return;
    const series=data.research?.history;
    trail.mark('history',data.stale?'显示上次结果':series?.points?.length?'查询完成':'暂未取得');
@@ -1250,7 +1337,7 @@ async function show(code,{name=code, updateLink=true}={}){
    refreshHistory.hidden=false;
   }}finally{
    historyLoading=false;
-   if(id===detailSerial)renderHistory();
+   if(id===detailSerial){renderHistory();if(remaining())cooldown(refreshHistory,historyStatus);}
   }
  }
  refresh.onclick=()=>void updateMain();refreshHistory.onclick=()=>void updateHistory();
@@ -1258,19 +1345,18 @@ async function show(code,{name=code, updateLink=true}={}){
  async function loadFilings(){
   trail.mark('filings','正在读取披露值',true);
   try{
-   const data=await api('/api/akshare_financials?section=filings&prefer_cache=1&code='+encoded);
+   const data=await api('/api/akshare_financials?section=filings&prefer_cache=1&code='+encoded,code);
    if(id!==detailSerial)return;
    filings=data;render();
    trail.mark('filings',data.stale?'显示上次披露值':data.cached?'已读取近期财报':'已显示 '+data.rows.length+' 期');
   }catch{trail.mark('filings','暂未取得');}
  }
  if(online){
-  if(!hk&&!main?.rows?.length)void loadFilings();
-  else if(!hk)trail.mark('filings','已显示保存财报');
+  if(!hk)trail.mark('filings','随详情读取');
   void updateMain(true);
  }
  try{
-  const row=await api('/api/history_company?code='+encoded);
+  const row=await api('/api/history_company?code='+encoded,code);
   if(id!==detailSerial||!row)return;
   snapshot={...snapshot,...row};updateName(row.name);
   trail.mark('archive',row.reports?.length?'已取得保存财报':displayName!==code?'已确认简称，暂无内置财报':'暂未确认简称');
@@ -1278,7 +1364,7 @@ async function show(code,{name=code, updateLink=true}={}){
   render();
   if(!fetchedHistory){
    const archived=row.demo_research?.history||row.ratio_history;
-   if(archived?.points?.length)historical=archived;
+   if(!historical?.points?.length&&archived?.points?.length)historical=archived;
    renderHistory();
   }
  }catch(e){if(id===detailSerial){trail.mark('archive','档案未取得');if(!online)mainStatus.textContent='档案未取得。'+e.message;}}
@@ -1466,7 +1552,7 @@ async function compareCompanies(){
    let fetchError=false;
    const age=Date.now()-Date.parse(live?.checked_at);
    if(online&&(!live||live.stale||!Number.isFinite(age)||age>300000)){
-    try{live=await api('/api/akshare_financials?history=0&code='+encoded);}
+    try{live=await api('/api/akshare_financials?history=0&code='+encoded+'&prefer_cache=1');}
     catch{fetchError=true;}
    }
    if(id!==compareSerial)return;
@@ -1620,7 +1706,7 @@ async function load({quiet=false}={}){
  try{
   const data=await api('/api/history_list?'+new URLSearchParams({...applied,page}));
   if(id!==listSerial)return;
-  online=data.online;page=data.page;dailyDate=data.daily_date;dailyPending=Boolean(data.daily_pending);
+  online=data.online;if(get('pool').open)refreshPool();page=data.page;dailyDate=data.daily_date;dailyPending=Boolean(data.daily_pending);
   get('historyFocus').hidden=!online||Boolean(data.demo);
   dailyRetryAt=data.daily_retry_seconds?Date.now()+data.daily_retry_seconds*1000:0;
   demoMode=Boolean(data.demo);get('demoBanner').hidden=!demoMode;
@@ -1697,7 +1783,7 @@ async function load({quiet=false}={}){
 }
 const readFilters=()=>({...Object.fromEntries(Object.keys(filterLabels).map(key=>[key,get(key).value])),exclude_deterioration:get('exclude_deterioration').checked?'1':'',exclude_cycle:get('exclude_cycle').checked?'1':'',min_roe8:get('min_roe8').checked?'1':'',main_board_only:get('main_board_only').checked?'1':'',max_lot_cost:get('max_lot_cost').value,roe_cap:get('roe_cap').value});
 function fillFilters(values={}){for(const key of Object.keys(filterLabels))get(key).value=values[key]??'';get('exclude_deterioration').checked=values.exclude_deterioration==='1';get('exclude_cycle').checked=values.exclude_cycle==='1';get('min_roe8').checked=values.min_roe8==='1';get('main_board_only').checked=values.main_board_only==='1';get('max_lot_cost').value=values.max_lot_cost??'';get('roe_cap').value=values.roe_cap??'';}
-function closeCompany(){detailSerial++;refreshPriceAnchors=null;company.hidden=true;writePermalink(null);}
+function closeCompany(){cancelDetail(null);detailSerial++;refreshPriceAnchors=null;company.hidden=true;writePermalink(null);}
 get('applyD2Preset').onclick=()=>{
  const current=readFilters();
  fillFilters({roe:'8',ratio:'0.5',std:'',debt:'',cash:'0.9',positive:'5',exclude_deterioration:'',exclude_cycle:'1',min_roe8:'1',main_board_only:current.main_board_only,max_lot_cost:current.max_lot_cost,roe_cap:current.roe_cap});
@@ -1741,8 +1827,9 @@ form.onsubmit=e=>{
 form.oninput=()=>{get('searchBtn').textContent=get('q').value.trim()?'查询公司':hasFilters(readFilters())?'应用筛选':'查询';refreshPriceAnchors?.();};
 form.oninput();
 get('prev').onclick=()=>{page--;load();};get('next').onclick=()=>{page++;load();};
+__POOL_JS__
 load().then(()=>{const code=readPermalink();if(code)void show(code,{updateLink:false});});
-window.addEventListener('hashchange',()=>{const code=readPermalink();if(code)void show(code,{updateLink:false});else{detailSerial++;refreshPriceAnchors=null;company.hidden=true;}});
+window.addEventListener('hashchange',()=>{const code=readPermalink();if(code)void show(code,{updateLink:false});else{cancelDetail(null);detailSerial++;refreshPriceAnchors=null;company.hidden=true;}});
 const chinaDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'});
 setInterval(()=>{if(!document.hidden&&!demoMode&&dailyDate&&chinaDate.format(new Date())!==dailyDate)load();},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(dailyPending||(dailyRetryAt&&Date.now()>=dailyRetryAt)))load({quiet:true});});

@@ -26,7 +26,7 @@ def configure():
 
 
 def render_page(standalone=False):
-    return (PROGRAM/'simple.html').read_text('utf-8').replace('__VERSION_LABEL__','公开研究版 '+VERSION_LABEL).replace(
+    return (PROGRAM/'simple.html').read_text('utf-8').replace('__POOL_JS__',(PROGRAM/'pool.js').read_text('utf-8')).replace('__QUERY_JS__',(PROGRAM/'query.js').read_text('utf-8')).replace('__VERSION_LABEL__','公开研究版 '+VERSION_LABEL).replace(
         '__PR_CHANGE_JS__',(PROGRAM/'pr_change.js').read_text('utf-8')).replace(
         '__PR_BACKTEST__',(PROGRAM/'research_backtest.html').read_text('utf-8')).replace(
         '__WORKSPACE_NOTICE__','演示模式使用虚构数据。可选联网模式由服务器向上游提交股票代码。').replace(
@@ -64,7 +64,11 @@ class Gateway(BaseHTTPRequestHandler):
         self.send_header('Referrer-Policy','no-referrer')
         self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
         self.end_headers()
-        self.wfile.write(payload)
+        try:
+            self.wfile.write(payload)
+        except (BrokenPipeError, ConnectionResetError):
+            # 切换公司时浏览器会取消未完成的请求。
+            return
 
     def do_POST(self):
         self.response(404,{'error':'公开版提供只读查询。'})
