@@ -11,6 +11,7 @@ from disclosed_roe import disclosed_roe
 from engine import trailing_value
 from lookup import read_public
 from report_selection import ReportConflict
+from d2_benchmark import broad_cycle_match, sustainability_observation
 from valuation_reference import annual_roe_reference, incremental_equity_return, scenario_returns
 
 BEIJING = timezone(timedelta(hours=8))
@@ -869,8 +870,10 @@ def fetch_analysis(sec, history=False, overview=False):
     magic_period = ratio.get('report_date')
     if not magic_period or (date.fromisoformat(magic_day)-date.fromisoformat(magic_period)).days>400:
         magic_period = None
+    bc_hit = broad_cycle_match(quote.get('industry'))
     research={'current':ratio,'dual_roe':dual_roe_diagnosis(ratio,balances_at_quote),
-              'industry':quote.get('industry'),'recent_operating':recent_operating(indicators,day,quote.get('industry')),
+              'industry':quote.get('industry'),'broad_cycle':bc_hit,'broad_cycle_flag':bool(bc_hit),
+              'recent_operating':recent_operating(indicators,day,quote.get('industry')),
               'dupont':dupont_reports(balances_now,income_now,current,quote.get('industry')),
               'magic':public_magic(quote,balances_at_quote,income_at_quote,magic_period),
               'history':None}
@@ -890,5 +893,25 @@ def fetch_analysis(sec, history=False, overview=False):
             current, balances_now, income_at_quote, ratio,
             latest_announced=last_announced(indicators,day), latest_annual_announced=latest_annual)
         research['incremental_equity_return_3y']=three_year_equity_observation(current,balances_now,latest_annual)
+        d2_card = sustainability_observation(
+            research['annual'], current, ratio, balances_now, quote.get('industry'), sec)
+        research['sustainability_card'] = d2_card
+        research['broad_cycle'] = d2_card['broad_cycle_hit']
+        research['broad_cycle_flag'] = d2_card['broad_cycle_industry_flag']
+        for key in ('parent_normal_ratio', 'deduct_normal_ratio', 'min_annual_roe', 'all_5y_roe_ge_8'):
+            if d2_card.get(key) is not None and key not in ratio:
+                ratio[key] = d2_card[key]
+        try:
+            from investment_thesis import from_open_source_bundle
+            research['investment_thesis'] = from_open_source_bundle(
+                research['annual'], current, ratio, balances_now, quote.get('industry'), sec,
+                name=quote.get('name') or '',
+                valuation_ref=research.get('valuation_reference'),
+                magic=research.get('magic'),
+                inc_roe_3y=research.get('incremental_equity_return_3y'),
+                asof=day,
+            )
+        except Exception:
+            research['investment_thesis'] = None
     return {'rows':[with_revenue(current[period],income_now.get(period,{})) for period in periods[:12]],
             'research':research}

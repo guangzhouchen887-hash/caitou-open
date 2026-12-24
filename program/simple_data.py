@@ -15,6 +15,7 @@ from time import monotonic, time
 from unicodedata import normalize as normalize_unicode
 from daily_companies import CATALOG, LIMIT, beijing_day, rotate
 from lookup import CODE, public_company_suggestions, starter_snapshot, snapshot_metadata
+import d2_benchmark
 import hk_research
 from request_budget import Limited, charge
 
@@ -201,7 +202,56 @@ def parse_personal_filters(get, hk_search=False):
     return main_board_only, max_lot_cost, roe_cap
 
 
-def filter_result(rows,limits,scope,exclude_deterioration=False,*,main_board_only=False,max_lot_cost=None,roe_cap=None):
+def parse_d2_filters(get, hk_search=False):
+    return (not hk_search and get('exclude_cycle') == '1',
+            not hk_search and get('min_roe8') == '1')
+
+
+def _infer_annual_roe_flags(row, research=None):
+    research = research or row.get('research') or row.get('demo_research') or {}
+    current = research.get('current') or {}
+    card = research.get('sustainability_card') or {}
+    min_roe = number(row.get('min_annual_roe'))
+    if min_roe is None:
+        min_roe = number(current.get('min_annual_roe'))
+    if min_roe is None:
+        min_roe = number(card.get('min_annual_roe'))
+    flag = row.get('all_5y_roe_ge_8')
+    if flag is None and 'all_5y_roe_ge_8' in current:
+        flag = current.get('all_5y_roe_ge_8')
+    if flag is None and 'all_5y_roe_ge_8' in card:
+        flag = card.get('all_5y_roe_ge_8')
+    if flag is None:
+        sources = research.get('annual') or row.get('reports') or ()
+        by_period = {}
+        for item in sources:
+            if isinstance(item, dict):
+                period = str(item.get('period') or '')[:10]
+                if re.fullmatch(r'\d{4}-12-31', period, re.ASCII):
+                    by_period[period] = item
+        periods = sorted(by_period)[-5:]
+        if len(periods) == 5 and int(periods[-1][:4]) - int(periods[0][:4]) == 4:
+            roes = [number(by_period[p].get('roe')) for p in periods]
+            if all(v is not None for v in roes):
+                min_roe = round(min(roes), 4)
+                flag = min(roes) >= 8.0
+    return min_roe, flag
+
+
+def _infer_broad_cycle(row, research=None):
+    research = research or row.get('research') or row.get('demo_research') or {}
+    current = research.get('current') or {}
+    if 'broad_cycle' in row and row.get('broad_cycle') is not None:
+        hit = row.get('broad_cycle')
+    elif 'broad_cycle' in research and research.get('broad_cycle') is not None:
+        hit = research.get('broad_cycle')
+    else:
+        industry = row.get('industry') or research.get('industry') or current.get('industry')
+        hit = d2_benchmark.broad_cycle_match(industry)
+    return hit, bool(hit)
+
+
+def filter_result(rows,limits,scope,exclude_deterioration=False,*,main_board_only=False,max_lot_cost=None,roe_cap=None,exclude_cycle=False,min_roe8=False):
     matched, excluded = [], []
     missing = operating_review = uncached = 0
     for row in rows:
@@ -221,6 +271,25 @@ def filter_result(rows,limits,scope,exclude_deterioration=False,*,main_board_onl
             reasons.append({'key':'recent_operating','state':'excluded','value':signal.get('yoy'),
                             'target':None,'reason':signal.get('reason'),'period':signal.get('period')})
         current = (row.get('research') or {}).get('current') or {}
+        if exclude_cycle:
+            hit, _ = _infer_broad_cycle(row)
+            industry = row.get('industry') or (row.get('research') or {}).get('industry') or current.get('industry') or ''
+            if hit is True:
+                reasons.append({'key':'exclude_cycle','state':'excluded','value':industry,'target':None,
+                                'reason':f'属于广义周期行业（{industry}）'})
+            elif hit is None:
+                reasons.append({'key':'exclude_cycle','state':'missing','value':None,'target':None,
+                                'reason':'缺少行业分类，无法核验是否为广义周期行业'})
+        if min_roe8:
+            min_roe_val, flag_8 = _infer_annual_roe_flags(row)
+            if flag_8 is False:
+                reason_txt = (f'近 5 年最低年报 ROE 为 {min_roe_val:.2f}%，低于 8% 门槛'
+                              if min_roe_val is not None else '近 5 年存在年报 ROE 低于 8%')
+                reasons.append({'key':'min_roe8','state':'excluded','value':min_roe_val,'target':8.0,
+                                'reason':reason_txt})
+            elif flag_8 is None:
+                reasons.append({'key':'min_roe8','state':'missing','value':None,'target':8.0,
+                                'reason':'缺少连续 5 年年报加权 ROE，无法核验每年 ≥ 8%'})
         if main_board_only:
             board = row.get('board') or board_of(row.get('code'))
             if board != '沪深主板':
@@ -287,6 +356,7 @@ def list_rows(params, *, daily=False, defer_filters=False):
         raise ValueError('港股股票代码最多五位，请切换到 A 股搜索六位代码。')
     exclude_deterioration=not hk_search and get('exclude_deterioration')=='1'
     main_board_only, max_lot_cost, roe_cap = parse_personal_filters(get, hk_search)
+    exclude_cycle, min_roe8 = parse_d2_filters(get, hk_search)
     limits={key:number(get(key)) for key in FILTERS if not hk_search and get(key)}
     if any(v is None or (k in ('std','ratio','debt') and v<0) or
            (k=='positive' and (not v.is_integer() or not 0<=v<=5)) for k,v in limits.items()):
@@ -359,14 +429,29 @@ def list_rows(params, *, daily=False, defer_filters=False):
                 summary['uncached']=True
         if meta.get('demo') and r.get('demo_research'):
             summary['research']=r['demo_research']
+            if not summary.get('industry'):
+                summary['industry']=r.get('industry') or r['demo_research'].get('industry')
+        if not hk_search:
+            hit, flag = _infer_broad_cycle(r, summary.get('research'))
+            if hit is not None:
+                summary['broad_cycle']=hit
+                summary['broad_cycle_flag']=flag
+            if 'industry' not in summary and (r.get('industry') or (summary.get('research') or {}).get('industry')):
+                summary['industry']=r.get('industry') or (summary.get('research') or {}).get('industry')
+            min_roe_val, flag_8 = _infer_annual_roe_flags(r, summary.get('research'))
+            if min_roe_val is not None:
+                summary['min_annual_roe']=min_roe_val
+            if flag_8 is not None:
+                summary['all_5y_roe_ge_8']=flag_8
         rows.append(summary)
     scope=('港股搜索结果' if hk_search else ('今日 '+str(len(rows))+' 家轮换样本') if day and online_enabled else
            '当前已收录样本' if not q else '本次公司搜索结果')
     excluded, filter_summary = [], None
-    if (limits or exclude_deterioration or main_board_only or max_lot_cost is not None or roe_cap is not None) and not defer_filters:
+    if (limits or exclude_deterioration or main_board_only or max_lot_cost is not None or roe_cap is not None or exclude_cycle or min_roe8) and not defer_filters:
         rows, excluded, filter_summary=filter_result(
             rows,limits,scope,exclude_deterioration,
-            main_board_only=main_board_only,max_lot_cost=max_lot_cost,roe_cap=roe_cap)
+            main_board_only=main_board_only,max_lot_cost=max_lot_cost,roe_cap=roe_cap,
+            exclude_cycle=exclude_cycle,min_roe8=min_roe8)
     page_size=LIMIT if day else 25
     page=max(1,min(int(page),max(1,(len(rows)+page_size-1)//page_size)))
     cutoff=meta.get('cutoff') or max((r.get('report_date') or '' for r in starter_snapshot()),default='') or None
@@ -627,6 +712,15 @@ def attach_research(row,data):
     if price_val is not None and price_val > 0:
         row['price'] = price_val
         row['lot_cost'] = round(price_val * 100, 2)
+    hit, flag = _infer_broad_cycle(row, research)
+    if hit is not None:
+        row['broad_cycle'] = hit
+        row['broad_cycle_flag'] = flag
+    min_roe_val, flag_8 = _infer_annual_roe_flags(row, research)
+    if min_roe_val is not None:
+        row['min_annual_roe'] = min_roe_val
+    if flag_8 is not None:
+        row['all_5y_roe_ge_8'] = flag_8
     row.setdefault('board', board_of(row.get('code')))
 
 
@@ -721,6 +815,7 @@ def public_list(params):
     if not day or not result['online']:
         return result
     main_board_only, max_lot_cost, roe_cap = parse_personal_filters(lambda k: params.get(k,[''])[0].strip())
+    exclude_cycle, min_roe8 = parse_d2_filters(lambda k: params.get(k,[''])[0].strip())
     codes = [row['code'] for row in result['rows']]
     saved_reports = {code: cached_research(code) for code in codes}
     with DAILY_LOCK:
@@ -759,10 +854,11 @@ def public_list(params):
     result['daily_reports'] = sum(bool(report and report.get('rows')) for report in reports.values())
     result['daily_failed'] = len(failed)
     result['daily_retry_seconds'] = max(1,math.ceil(next_retry-now)) if next_retry is not None else None
-    if filters or exclude_deterioration or main_board_only or max_lot_cost is not None or roe_cap is not None:
+    if filters or exclude_deterioration or main_board_only or max_lot_cost is not None or roe_cap is not None or exclude_cycle or min_roe8:
         rows, excluded, summary=filter_result(result['rows'],{key:number(value[0]) for key,value in filters.items()},
                                              result['scope'],exclude_deterioration,
-                                             main_board_only=main_board_only,max_lot_cost=max_lot_cost,roe_cap=roe_cap)
+                                             main_board_only=main_board_only,max_lot_cost=max_lot_cost,roe_cap=roe_cap,
+                                             exclude_cycle=exclude_cycle,min_roe8=min_roe8)
         result.update(rows=rows,total=len(rows),excluded_rows=excluded,filter_summary=summary)
     boards=rank_daily(result['rows'],board_observations(codes,day))
     result['boards']=boards

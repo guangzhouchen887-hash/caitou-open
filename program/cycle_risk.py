@@ -1,8 +1,8 @@
 """Current-report research warnings. Independent of screening and historical backtests."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
-from functools import lru_cache
 from statistics import mean
+from threading import Lock
 from time import monotonic
 import json
 import re
@@ -12,11 +12,15 @@ from simple_data import number as value
 
 TABLES = {
     'GINCOME': ('OPERATE_INCOME', 'OPERATE_COST', 'NETPROFIT'),
-    'GBALANCE': ('INVENTORY', 'ACCOUNTS_RECE', 'CONTRACT_LIAB'),
+    'GBALANCE': ('INVENTORY', 'ACCOUNTS_RECE', 'CONTRACT_LIAB', 'ADVANCE_RECEIVABLES'),
     'GCASHFLOW': ('NETCASH_OPERATE',),
 }
 LABELS = ('单季毛利率', '存货周转天数', '应收账款周转天数', '合同负债与存货', 'TTM 经营现金流／净利润')
 ENDS = ('03-31', '06-30', '09-30', '12-31')
+_CACHE = {}
+LOCK = Lock()
+_CACHE_TTL = 600.0
+_CACHE_MAX = 80
 
 
 def shift(period, count):
@@ -27,7 +31,7 @@ def shift(period, count):
 def fetch_rows(sec, table, fields):
     params = {'reportName': 'RPT_F10_FINANCE_' + table,
               'columns': ','.join(('SECUCODE', 'REPORT_DATE', 'NOTICE_DATE', 'UPDATE_DATE', *fields)),
-              'filter': f'(SECUCODE="{sec}")', 'pageSize': 16, 'pageNumber': 1,
+              'filter': f'(SECUCODE="{sec}")', 'pageSize': 32, 'pageNumber': 1,
               'sortColumns': 'REPORT_DATE', 'sortTypes': -1}
     response = json.loads(read_public('https://datacenter-web.eastmoney.com/api/data/v1/get', params))
     if not response.get('success'):
@@ -52,12 +56,32 @@ def pack(rows, asof, fields):
             if len(records) == 1}
 
 
+def _tri_state(items):
+    triggered = sum(item['warning'] is True for item in items)
+    missing = sum(item['warning'] is None for item in items)
+    clear = sum(item['warning'] is False for item in items)
+    blocked = (triggered + missing) >= 3
+    summary = (
+        f'口径A（合同负债+预收）：触发 {triggered} / 数据不足 {missing} / 未触发 {clear}'
+        + (' · 三态合计≥3，建议重点复核' if blocked else ' · 未达三态≥3提示线')
+    )
+    return {
+        'caliber': 'A',
+        'triggered_count': triggered,
+        'missing_count': missing,
+        'clear_count': clear,
+        'tri_state_blocked': blocked,
+        'tri_state_summary': summary,
+    }
+
+
 def assess(tables):
     income, balance, cash = [tables.get(name, {}) for name in TABLES]
     period = max(income, default=None)
     if not period:
-        return {'period': None, 'items': [dict(label=label, warning=None, values=[], reason='缺少可核对的合并利润表')
-                                          for label in LABELS]}
+        empty_items = [dict(label=label, warning=None, values=[], reason='缺少可核对的合并利润表')
+                       for label in LABELS]
+        return {'period': None, 'items': empty_items, **_tri_state(empty_items)}
     items = []
 
     def add(label, warning, values, reason):
@@ -101,11 +125,21 @@ def assess(tables):
         add(label, yoy >= 20 if yoy is not None else None,
             [[previous, old, '天'], [period, current, '天'], ['同比', yoy, '%']], '同比增加至少 20% 触发。')
 
-    inv, contract = (delta(balance, period, previous, field) for field in ('INVENTORY', 'CONTRACT_LIAB'))
+    def contract_plus_advance(p):
+        c = cell(balance, p, 'CONTRACT_LIAB')
+        a = cell(balance, p, 'ADVANCE_RECEIVABLES')
+        if c is None and a is None:
+            return None
+        return (c or 0) + (a or 0)
+
+    inv = delta(balance, period, previous, 'INVENTORY')
+    cl_now, cl_prev = contract_plus_advance(period), contract_plus_advance(previous)
+    contract = cl_now - cl_prev if cl_now is not None and cl_prev is not None else None
     add(LABELS[3], inv > 0 and contract < 0 if inv is not None and contract is not None else None,
-        [[f'{p} {label}', cell(balance, p, field), '元'] for p in (previous, period)
-         for label, field in (('存货', 'INVENTORY'), ('合同负债', 'CONTRACT_LIAB'))],
-        '同比合同负债下降且存货增加触发。')
+        [[f'{p} {label}', val, '元'] for p in (previous, period)
+         for label, val in (('存货', cell(balance, p, 'INVENTORY')),
+                            ('合同负债+预收', contract_plus_advance(p)))],
+        '口径A：合同负债与预收款项合并计算；同比合计下降且存货增加触发。')
 
     def trailing(data, field):
         if period.endswith('12-31'):
@@ -118,11 +152,19 @@ def assess(tables):
     add(LABELS[4], ratio < .8 if ratio is not None else None,
         [['经营现金流', operating, '元'], ['合并净利润', profit, '元'], ['比值', ratio, '倍']],
         '低于 0.8 触发，利润非正时仅核对原值。')
-    return {'period': period, 'items': items}
+    return {'period': period, 'items': items, **_tri_state(items)}
 
 
-@lru_cache(maxsize=80)
-def load(code, asof, slot):
+def load(code, asof, slot=None):
+    key = (code, asof)
+    now = monotonic()
+    with LOCK:
+        cached = _CACHE.get(key)
+        if cached is not None:
+            expires, payload = cached
+            if expires > now:
+                return payload
+            _CACHE.pop(key, None)
     sec = code + ('.SH' if code.startswith('6') else '.SZ')
     def read(item):
         table, fields = item
@@ -135,14 +177,24 @@ def load(code, asof, slot):
     errors = [error for _, _, error in results if error]
     if len(errors) == len(TABLES):
         raise OSError('公开财报暂不可用，请稍后重试')
-    return {**assess({table: data for table, data, _ in results}),
-            'unavailable_tables': errors, 'source': '东方财富合并财报 · 当前可获得版本'}
+    payload = {**assess({table: data for table, data, _ in results}),
+               'unavailable_tables': errors, 'source': '东方财富合并财报 · 当前可获得版本'}
+    if not errors:
+        with LOCK:
+            expired = [k for k, (exp, _) in _CACHE.items() if exp <= now]
+            for k in expired:
+                _CACHE.pop(k, None)
+            if len(_CACHE) >= _CACHE_MAX and key not in _CACHE:
+                oldest = min(_CACHE, key=lambda k: _CACHE[k][0])
+                _CACHE.pop(oldest, None)
+            _CACHE[key] = (monotonic() + _CACHE_TTL, payload)
+    return payload
 
 
 def snapshot(code, industry='', *, name=''):
     from public_research import is_financial
 
-    if not re.fullmatch(r'(?:00|30|60|68)\d{4}', code):
+    if not re.fullmatch(r'(?:00|30|60|68)\d{4}', code, re.ASCII):
         raise ValueError('周期风险目前覆盖沪深 A 股')
     if is_financial(industry,name,code):
         return {'period': None, 'items': [], 'reason': '金融行业不适用这组工商业周转和现金流预警。'}

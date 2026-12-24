@@ -2,9 +2,9 @@
 
 [![线上历史巡检](https://github.com/guangzhouchen887-hash/caitou-open/actions/workflows/live-history.yml/badge.svg)](https://github.com/guangzhouchen887-hash/caitou-open/actions/workflows/live-history.yml)
 
-**用市赚率看估值，用杜邦拆解看 ROE 从哪来。**
+**用市赚率看估值，用杜邦拆解看 ROE 从哪来，用「核心押注与压力测试」看清买入究竟赌的是哪一点。**
 
-搜一家公司，把当前估值、历史变化和盈利质量放在同一页看。关键指标可以展开核对行情日期、财报期和计算原值。
+搜一家公司，按顶部 **① 搜公司或选样本 → ② 选框架（可选 D2.2 一键）→ ③ 看透「买入赌什么」与反证** 三步流程，把核心结论、估值刻度尺、净利率回归/剔除峰 2 年压力测试、杜邦拆解和原始公告放在同一页核对。
 
 **[打开联网版](https://caitou-full-web.onrender.com/)**　·　[直接看美的集团](https://caitou-full-web.onrender.com/#code=000333)　·　[体验离线演示](https://caitou-full-web.onrender.com/demo)
 
@@ -43,6 +43,8 @@
 回看某天的估值，只能使用当时可确认已披露且可用的 ROE。菜投会列出历史 PE 来源与分母采用的年报。若五年 ROE 缺项，或同一天的估值原值冲突，就显示原因。上游历史 PE 未提供底层财报版本时，计算依据会保留这项限制。
 
 筛选中的「单季扣非利润大幅下降」比较最新单季与上年同季。上年同季至少盈利 100 万元且本期转亏或同比下降至少 50% 时触发。行业或财报版本无法核对时标记待复核，金融企业单独处理。
+
+**D2.2 盈利持续性观察卡与口径 A 周期预警**：个股详情新增只读「D2.2 盈利持续性观察卡」（5Y→TTM 净利率扩张、5 年利润分布及 `B ≡ 2.5A` 共线性注记、双口径常态化 PE/PR、非经常性背离、最新单季同比、随筛选栏重算的数学参考价刻度、巨潮公告入口、10 分钟 4 门人工复核清单及 Markdown 决策卡复制）。周期风险五项检查升级至 D2.2 口径 A（合同负债与预收款项合并计算），输出三态统计（触发/数据不足/未触发）且仅在全部报表成功返回时写入 600 秒线程安全缓存。
 
 方法参考 [丁宁市赚率原文](https://xueqiu.com/9363345092/60094939) 和 [Joel Greenblatt 神奇公式](https://magicformulainvesting.com/Home/Faqs)。
 
@@ -116,4 +118,4 @@ python -B -m unittest discover -v
 - **Codex** 参与主要开发、回归测试、文档与发布。
 - **DeepSeek（DS Harness）** 参与独立代码复核和财务口径交叉检查。
 
-当前程序版本 **v2.38.53**。自有代码按 [MIT 许可](LICENSE) 发布。第三方来源、公告和数据沿用各自的使用条件。菜投用于个人研究与学习，不提供个性化投资建议。 [版本记录](PUBLIC_RELEASE.md) · [问题与勘误](https://github.com/guangzhouchen887-hash/caitou-open/issues)
+当前程序版本 **v2.38.54**。自有代码按 [MIT 许可](LICENSE) 发布。第三方来源、公告和数据沿用各自的使用条件。菜投用于个人研究与学习，不提供个性化投资建议。 [版本记录](PUBLIC_RELEASE.md) · [问题与勘误](https://github.com/guangzhouchen887-hash/caitou-open/issues)

@@ -89,13 +89,12 @@ class PersonalFilterHttpTests(unittest.TestCase):
                     with opener.open(url + '/healthz', timeout=3) as resp:
                         health = json.load(resp)
                         self.assertEqual(health['version'], hosted.VERSION_LABEL)
-                        self.assertIn('v2.38.53', health['version'])
 
                     for ep in ('/', '/demo'):
                         with opener.open(url + ep, timeout=3) as resp:
                             self.assertEqual(resp.status, 200)
                             body = resp.read().decode('utf-8')
-                            self.assertIn('v2.38.53', body)
+                            self.assertIn(hosted.VERSION_LABEL, body)
                             for key in ('main_board_only', 'max_lot_cost', 'roe_cap'):
                                 self.assertIn(key, body)
 

@@ -7,6 +7,8 @@ from statistics import pstdev
 from urllib.parse import quote
 
 from hosted import PROGRAM, configure, render_page
+from d2_benchmark import sustainability_observation
+from investment_thesis import from_open_source_bundle
 from public_research import (current_ratio, detail_valuation, dual_roe_diagnosis, dupont_reports,
                              historical_ratio, public_magic, three_year_equity_observation)
 import simple_data
@@ -18,6 +20,10 @@ NAMES = ('青禾制造','清泉食品','竹里电器','万青运输','石径材�
          '春芽科技','暖岭服务','棠溪零售','和木家居','长乐装备','春山建材',
          '蔚蓝软件','许山能源设备','晴岚日化','麦湾农业','蒲叶纺织','云舟零部件',
          '山风出版','秋台仪器','海棠商贸','谷风设计','芦塘物流','松岚工艺')
+INDUSTRIES = ('通用机械','食品加工','家用电器','航运','电子材料','医药制造',
+              '软件服务','生活服务','零售','家居用品','专用设备','建材',
+              'IT服务','电力设备','日用化工','畜禽养殖','纺织服装','汽车配件',
+              '出版传媒','仪器仪表','贸易流通','工程设计','仓储物流','工艺制品')
 
 
 def encode(data):
@@ -26,7 +32,7 @@ def encode(data):
 
 def demonstration():
     rows=[]
-    for index,name in enumerate(NAMES,1):
+    for index,(name,industry) in enumerate(zip(NAMES,INDUSTRIES),1):
         code=f'{997000+index:06d}'
         assets=(100+index%6*6)*1e6
         settings=[(year,assets*(.75+.035*(year-2017))) for year in range(2017,2026)]
@@ -38,6 +44,8 @@ def demonstration():
             equity=asset*leverage
             prior_equity=(asset-assets*.035)*leverage
             roe=10+index%10 + (year-2017)*(index%3-1)*.6
+            if index in (5,17) and year == 2022:
+                roe=6.2
             profit=(equity+prior_equity)*roe/200
             net=profit*1.07
             revenue=asset*(.7+index%5*.14)
@@ -52,7 +60,7 @@ def demonstration():
         period='2025-12-31'
         latest=reports[period]
         latest_quote=dict(day=DAY.isoformat(),time=f'{DAY.isoformat()}T15:00:00+08:00',
-            source='虚构行情',industry='演示制造',cap=latest['profit']*(10+index%11),price=round(18+index*5.5,2))
+            source='虚构行情',industry=industry,cap=latest['profit']*(10+index%11),price=round(18+index*5.5,2))
         current=current_ratio(list(reports.values()),latest_quote,DAY,balances)
         history=historical_ratio(list(reports.values()),[
             {'date':day,'value':12+index%10+offset*((index%4)-1)}
@@ -65,13 +73,30 @@ def demonstration():
                     cash=sum(r['ocf'] for r in window)/sum(r['profit'] for r in window),positive=5)
         overview={k:dict(value=v,period=period if k in ('ratio','debt') else '2021–2025',
                          source=SOURCE,state='available',reason='') for k,v in values.items()}
+        d2_card=sustainability_observation(window,reports,current,balances,industry,code)
+        for key in ('parent_normal_ratio','deduct_normal_ratio','min_annual_roe','all_5y_roe_ge_8'):
+            if d2_card.get(key) is not None and key not in current:
+                current[key]=d2_card[key]
+        val_ref=detail_valuation(reports,balances,income,current,
+                                 cash_dividends={period: latest['profit'] * (index % 5 + 2) / 10})
+        inc_roe=three_year_equity_observation(reports,balances)
+        magic_info=public_magic(latest_quote,balances,income,period)
+        thesis=from_open_source_bundle(window,reports,current,balances,industry,code,
+                                       name='示例·'+name,valuation_ref=val_ref,magic=magic_info,
+                                       inc_roe_3y=inc_roe,asof=DAY.isoformat())
         detail=dict(current=current,dual_roe=dual_roe_diagnosis(current,balances),history=history,dupont=dupont_reports(balances,income,reports),
-                    overview=overview,annual=window,industry='虚构行业',
-                    valuation_reference=detail_valuation(reports,balances,income,current,
-                                                         cash_dividends={period: latest['profit'] * (index % 5 + 2) / 10}),
-                    incremental_equity_return_3y=three_year_equity_observation(reports,balances),
-                    magic=public_magic(latest_quote,balances,income,period))
-        rows.append(dict(code=code,name='示例·'+name,report_date=period,reports=list(reversed(list(reports.values()))),
+                    overview=overview,annual=window,industry=industry,
+                    broad_cycle=d2_card['broad_cycle_hit'],
+                    broad_cycle_flag=d2_card['broad_cycle_industry_flag'],
+                    sustainability_card=d2_card,
+                    investment_thesis=thesis,
+                    valuation_reference=val_ref,
+                    incremental_equity_return_3y=inc_roe,
+                    magic=magic_info)
+        rows.append(dict(code=code,name='示例·'+name,industry=industry,
+            broad_cycle=d2_card['broad_cycle_hit'],broad_cycle_flag=d2_card['broad_cycle_industry_flag'],
+            min_annual_roe=d2_card['min_annual_roe'],all_5y_roe_ge_8=d2_card['all_5y_roe_ge_8'],
+            report_date=period,reports=list(reversed(list(reports.values()))),
             report_source=SOURCE,quote_time=latest_quote['time'],pe=current['pe'],price=latest_quote['price'],**values,demo_research=detail))
     return dict(metadata={'demo':True,'demo_day':DAY.isoformat(),'cutoff':'2025-12-31',
                           'source':'菜投虚构演示数据'},rows=rows)
@@ -99,6 +124,8 @@ async function api(path){
  const limits=Object.entries(Object.fromEntries(url.searchParams)).filter(([k,v])=>v!==''&&Object.hasOwn(filterLabels,k));
  const limitMap=Object.fromEntries(limits.map(([k,v])=>[k,Number(v)]));
  const checkOperating=url.searchParams.get('exclude_deterioration')==='1';
+ const excludeCycle=url.searchParams.get('exclude_cycle')==='1';
+ const minRoe8=url.searchParams.get('min_roe8')==='1';
  const mainBoardOnly=url.searchParams.get('main_board_only')==='1';
  const maxLotRaw=url.searchParams.get('max_lot_cost')||'';
  const roeCapRaw=url.searchParams.get('roe_cap')||'';
@@ -107,13 +134,25 @@ async function api(path){
  if(roeCap!=null&&limitMap.ratio==null)throw Error('设置 ROE 封顶时，请同时填写市赚率上限');
  if(roeCap!=null&&!(roeCap>0&&roeCap<=100))throw Error('ROE 封顶须大于 0 且不超过 100%');
  if(maxLot!=null&&!(Number.isFinite(maxLot)&&maxLot>0))throw Error('每 100 股金额上限须为正数');
- const hasPersonal=mainBoardOnly||maxLot!=null||roeCap!=null;
+ const hasPersonal=mainBoardOnly||maxLot!=null||roeCap!=null||excludeCycle||minRoe8;
  if(q||limits.length||checkOperating||hasPersonal){
   const pool=q?Object.values(offline.companies).filter(r=>r.code.includes(q)||r.name.toLowerCase().includes(q)):data.rows;
   data.excluded_rows=[];
   data.rows=pool.filter(r=>{
    const reasons=limits.flatMap(([k,v])=>r[k]==null?[{key:k,state:'missing',value:null,target:Number(v)}]:
     (['roe','cash','positive'].includes(k)?r[k]<Number(v):r[k]>Number(v))?[{key:k,state:'excluded',value:r[k],target:Number(v)}]:[]);
+   if(excludeCycle){
+    const hit=r.broad_cycle??r.research?.broad_cycle??r.demo_research?.broad_cycle??null;
+    const ind=r.industry||r.research?.industry||r.demo_research?.industry||'';
+    if(hit===true)reasons.push({key:'exclude_cycle',state:'excluded',value:ind,target:null,reason:'属于广义周期行业（'+ind+'）'});
+    else if(hit==null)reasons.push({key:'exclude_cycle',state:'missing',value:null,target:null,reason:'缺少行业分类，无法核验是否为广义周期行业'});
+   }
+   if(minRoe8){
+    const flag=r.all_5y_roe_ge_8??r.research?.current?.all_5y_roe_ge_8??r.demo_research?.current?.all_5y_roe_ge_8??null;
+    const minVal=r.min_annual_roe??r.research?.current?.min_annual_roe??r.demo_research?.current?.min_annual_roe??null;
+    if(flag===false)reasons.push({key:'min_roe8',state:'excluded',value:minVal,target:8,reason:numeric(minVal)?'近 5 年最低年报 ROE 为 '+minVal.toFixed(2)+'%，低于 8% 门槛':'近 5 年存在年报 ROE 低于 8%'});
+    else if(flag==null)reasons.push({key:'min_roe8',state:'missing',value:null,target:8,reason:'缺少连续 5 年年报加权 ROE，无法核验每年 ≥ 8%'});
+   }
    if(mainBoardOnly){
     const b=r.board||boardOf(r.code);
     if(b!=='沪深主板')reasons.push({key:'main_board_only',state:'excluded',value:null,target:null,reason:'非沪深主板（'+b+'）'});
