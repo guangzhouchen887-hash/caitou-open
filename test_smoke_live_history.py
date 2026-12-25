@@ -7,7 +7,8 @@ from smoke_live_history import check_company
 
 class LiveSmokeTests(unittest.TestCase):
     def sample(self):
-        roe = [{'roe':20,'date_basis':'filing','source_url':'https://example.org/report.pdf'}]*5
+        roe = [dict(roe=20,date_basis='filing',source_url='https://example.org/report.pdf',
+                    period=f'{year}-12-31',available_at=f'{year+1}-04-30') for year in range(2020,2025)]
         points = [dict(quote_date=f'2025-06-{day:02}',pe=12,roe=20,ratio=.6,roe_years=roe)
                   for day in range(1,22)]
         return {'checked_at':'2026-12-03T08:17:00+08:00','research':{

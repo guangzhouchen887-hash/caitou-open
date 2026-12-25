@@ -241,6 +241,37 @@ footer{margin-block:22px;color:var(--muted);font-size:.86rem}
 #poolResults th{white-space:nowrap}
 #poolResults td{max-width:230px;overflow-wrap:anywhere}
 #pool [hidden]{display:none!important}
+#briefDialog{width:min(840px,96vw);max-width:96vw;max-height:94dvh;padding:0;border:0;border-radius:18px;color:var(--ink);background:white}
+#briefDialog::backdrop{background:rgba(10,32,24,.55)}
+#briefDialog>.actions{position:sticky;top:0;padding:10px 18px;justify-content:flex-end;background:white;border-bottom:1px solid var(--line);z-index:3;margin:0}
+.brief-sheet{padding:20px 28px;font-size:14px;line-height:1.55}
+.brief-sheet h2{margin:10px 0 0;font-size:26px}
+.brief-sheet h3{font-size:15px;margin:10px 0 4px;color:var(--accent)}
+.brief-sheet p{margin:4px 0 8px;overflow-wrap:anywhere}
+.brief-top{display:flex;justify-content:space-between;gap:10px;border-bottom:2px solid var(--accent);color:var(--accent);padding-bottom:8px}
+.brief-grid,.brief-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px}
+.brief-stats{grid-template-columns:repeat(auto-fit,minmax(115px,1fr));background:var(--wash);padding:12px;border-radius:8px}
+.brief-stats strong{display:block;font-size:19px;color:var(--deep)}
+.brief-grid>div{border-bottom:1px solid var(--line)}
+.brief-sheet table{width:100%;min-width:0;font-size:13px}
+.brief-sheet td,.brief-sheet th{padding:5px 8px;text-align:right;white-space:nowrap}
+.brief-sheet footer{margin:12px 0 0;padding:8px 0 0;text-align:left;font-size:12px}
+@media screen and (max-width:600px){.brief-grid{grid-template-columns:1fr}.brief-sheet{padding:14px}.brief-top{flex-direction:column}}
+@media print{
+ @page{size:A4 portrait;margin:12mm}
+ body:has(#briefDialog[open]){margin:0!important;padding:0!important;max-width:none;background:white}
+ body:has(#briefDialog[open])>:not(#company),#company:has(#briefDialog[open])>:not(#briefDialog),#briefDialog>.actions{display:none!important}
+ #company:has(#briefDialog[open]){margin:0;padding:0;border:0;box-shadow:none}
+ #briefDialog[open]{position:static;display:block;max-height:none;max-width:none;width:100%;height:auto;overflow:visible;margin:0;border-radius:0}
+ #briefDialog::backdrop{background:transparent}
+ .brief-sheet{padding:0;font-size:9.5pt;line-height:1.38}
+ .brief-sheet .scroll{overflow:visible;border:0}
+ .brief-sheet th,.brief-sheet td{font-size:9pt;padding:3px 6px}
+ .brief-sheet h3{font-size:10.5pt}
+ .brief-sheet h2{font-size:17pt}
+ .brief-sheet footer,.brief-sheet small{font-size:8pt}
+ .brief-sheet tr,.brief-grid>div{break-inside:avoid}
+}
 </style>
 <header class="masthead">
  <div class="brand"><div class="brand-name"><img src="/api/caitou-logo.svg" alt="" width="58" height="58"><h1>菜投</h1></div><a class="source-link" href="https://github.com/guangzhouchen887-hash/caitou-open" target="_blank" rel="noopener noreferrer">GitHub 源码</a></div>
@@ -326,7 +357,7 @@ __ENTRY_LINK__
 </details>
 <div class="actions sample-shelf" id="filingSamples" hidden aria-label="可直接查看的年报"></div>
 <h2 id="list-title">每日 20 家</h2>
-<p id="historyFocus" class="sub" hidden>历史估值重点样本 4 家：<a href="#code=000333">美的集团</a>、<a href="#code=600519">贵州茅台</a>、<a href="#code=002032">苏泊尔</a>、<a href="#code=600036">招商银行</a>。每日名单按当前数据轮换，各公司的历史证据覆盖以详情为准。</p>
+<p id="historyFocus" class="sub" hidden>历史估值重点样本 7 家：<a href="#code=000333">美的集团</a>、<a href="#code=600519">贵州茅台</a>、<a href="#code=002032">苏泊尔</a>、<a href="#code=600036">招商银行</a>、<a href="#code=000651">格力电器</a>、<a href="#code=000858">五粮液</a>、<a href="#code=002415">海康威视</a>。每日名单按当前数据轮换，各公司的历史证据覆盖以详情为准。</p>
 <p id="status" role="status"></p>
 <div id="filterReview" hidden></div>
 <div class="actions" id="rankTabs" hidden aria-label="今日榜单">
@@ -417,6 +448,8 @@ const storage={
 const detailsCache=new Map(), dailyRows=new Map();
 let watchMode=null, watched={}, compareSet=new Map(), compareSerial=0;
 __QUERY_JS__
+const reviewedAnnualLinks=__LATEST_FILINGS__;
+__BRIEF_JS__
 function table(headers,rows){
  const t=el('table'),h=el('tr'),thead=el('thead'),body=el('tbody');headers.forEach(v=>{const th=el('th',v);th.scope='col';h.append(th);});thead.append(h);t.append(thead);
  for(const values of rows){const r=el('tr');values.forEach(v=>{const cell=el('td',v instanceof Node?null:v??'—');if(v instanceof Node)cell.append(v);else if(/^-?[\d,.]+(?:%| 倍)?$/.test(v??''))cell.className='num';r.append(cell);});body.append(r);}
@@ -536,7 +569,7 @@ function showRoeHistory(history,hk=false){
 }
 function showRatioHistory(history,loading=false){
  const box=section('历史市赚率','detail-valuation');
- if(online&&!history?.demo)box.append(el('small','历史估值重点样本 4 家：美的集团、贵州茅台、苏泊尔、招商银行。'));
+ if(online&&!history?.demo)box.append(el('small','历史估值重点样本 7 家：美的集团、贵州茅台、苏泊尔、招商银行、格力电器、五粮液、海康威视。'));
  const points=history?.points||[];
  if(history?.coverage){
   const coverage=history.coverage,years=coverage.disclosure_years;
@@ -1204,14 +1237,17 @@ async function show(code,{name=code, updateLink=true}={}){
  function updateEvidence(){
   const previous=evidence.firstChild?.open;
   const info=evidenceStrip(snapshot,main?.rows?.length?main:filings||main,historical,mainLoading,refreshFailed);
-  info.open=!!previous;evidence.replaceChildren(info);
+  info.open=!!previous;evidence.replaceChildren(info);brief.refresh();
  }
  const currentIndustry=()=>main?.research?.industry||snapshot?.industry||snapshot?.research?.industry||'';
  if(online&&!hk&&/^(?:00|30|60|68)\d{4}$/.test(code))blocks.profit.after(cycleRiskControls(code,id,currentIndustry));
  const trail=companyQueryTrail(online&&!hk,()=>id===detailSerial);
  if(!online)trail.mark('financial','当前为离线模式');
  const layout=el('div');layout.className='detail-layout';layout.append(trail.panel,research);
- company.replaceChildren(heading,controls,nav,layout);
+ const brief=briefControls(()=>({code,name:displayName,snapshot,data:main?.rows?.length?main:filings||main,
+  history:historical,loading:mainLoading,failed:refreshFailed}));
+ controls.prepend(brief.open);
+ company.replaceChildren(heading,controls,nav,layout,brief.dialog);
  company.scrollIntoView({block:'start'});heading.focus({preventScroll:true});
  function updateName(raw){
   const label=typeof raw==='string'?raw.trim():'';

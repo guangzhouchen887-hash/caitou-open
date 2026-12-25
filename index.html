@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>菜投 · 公开研究版 v2.40.0 · 修改于 2026-12-25 07:56:51（北京时间）</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%23e8f7da%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036C31%2026%2026%2018%2015%2017c1%2011%206%2017%2017%2019Z%22%20fill%3D%22%2372a948%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036c0-13%206-23%2019-24-1%2013-7%2022-19%2024Z%22%20fill%3D%22%232c6940%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2042v-9%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Cpath%20d%3D%22M14%2052h36%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Crect%20x%3D%2217%22%20y%3D%2243%22%20width%3D%227%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%2391bd59%22%2F%3E%0A%20%3Crect%20x%3D%2229%22%20y%3D%2240%22%20width%3D%227%22%20height%3D%2211%22%20rx%3D%222%22%20fill%3D%22%235a903d%22%2F%3E%0A%20%3Crect%20x%3D%2241%22%20y%3D%2236%22%20width%3D%227%22%20height%3D%2215%22%20rx%3D%222%22%20fill%3D%22%232c6940%22%2F%3E%0A%3C%2Fsvg%3E%0A" type="image/svg+xml">
+<title>菜投 · 公开研究版 v2.41.0 · 修改于 2026-12-25 08:16:59（北京时间）</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%23e8f7da%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036C31%2026%2026%2018%2015%2017c1%2011%206%2017%2017%2019Z%22%20fill%3D%22%2372a948%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036c0-13%206-23%2019-24-1%2013-7%2022-19%2024Z%22%20fill%3D%22%232c6940%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2042v-9%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Cpath%20d%3D%22M14%2052h36%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Crect%20x%3D%2217%22%20y%3D%2243%22%20width%3D%227%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%2391bd59%22%2F%3E%0A%20%3Crect%20x%3D%2229%22%20y%3D%2240%22%20width%3D%227%22%20height%3D%2211%22%20rx%3D%222%22%20fill%3D%22%235a903d%22%2F%3E%0A%20%3Crect%20x%3D%2241%22%20y%3D%2236%22%20width%3D%227%22%20height%3D%2215%22%20rx%3D%222%22%20fill%3D%22%232c6940%22%2F%3E%0A%3C%2Fsvg%3E%0A" type="image/svg+xml">
 <style>
 :root {
   color-scheme: light;
@@ -241,6 +241,37 @@ footer{margin-block:22px;color:var(--muted);font-size:.86rem}
 #poolResults th{white-space:nowrap}
 #poolResults td{max-width:230px;overflow-wrap:anywhere}
 #pool [hidden]{display:none!important}
+#briefDialog{width:min(840px,96vw);max-width:96vw;max-height:94dvh;padding:0;border:0;border-radius:18px;color:var(--ink);background:white}
+#briefDialog::backdrop{background:rgba(10,32,24,.55)}
+#briefDialog>.actions{position:sticky;top:0;padding:10px 18px;justify-content:flex-end;background:white;border-bottom:1px solid var(--line);z-index:3;margin:0}
+.brief-sheet{padding:20px 28px;font-size:14px;line-height:1.55}
+.brief-sheet h2{margin:10px 0 0;font-size:26px}
+.brief-sheet h3{font-size:15px;margin:10px 0 4px;color:var(--accent)}
+.brief-sheet p{margin:4px 0 8px;overflow-wrap:anywhere}
+.brief-top{display:flex;justify-content:space-between;gap:10px;border-bottom:2px solid var(--accent);color:var(--accent);padding-bottom:8px}
+.brief-grid,.brief-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px}
+.brief-stats{grid-template-columns:repeat(auto-fit,minmax(115px,1fr));background:var(--wash);padding:12px;border-radius:8px}
+.brief-stats strong{display:block;font-size:19px;color:var(--deep)}
+.brief-grid>div{border-bottom:1px solid var(--line)}
+.brief-sheet table{width:100%;min-width:0;font-size:13px}
+.brief-sheet td,.brief-sheet th{padding:5px 8px;text-align:right;white-space:nowrap}
+.brief-sheet footer{margin:12px 0 0;padding:8px 0 0;text-align:left;font-size:12px}
+@media screen and (max-width:600px){.brief-grid{grid-template-columns:1fr}.brief-sheet{padding:14px}.brief-top{flex-direction:column}}
+@media print{
+ @page{size:A4 portrait;margin:12mm}
+ body:has(#briefDialog[open]){margin:0!important;padding:0!important;max-width:none;background:white}
+ body:has(#briefDialog[open])>:not(#company),#company:has(#briefDialog[open])>:not(#briefDialog),#briefDialog>.actions{display:none!important}
+ #company:has(#briefDialog[open]){margin:0;padding:0;border:0;box-shadow:none}
+ #briefDialog[open]{position:static;display:block;max-height:none;max-width:none;width:100%;height:auto;overflow:visible;margin:0;border-radius:0}
+ #briefDialog::backdrop{background:transparent}
+ .brief-sheet{padding:0;font-size:9.5pt;line-height:1.38}
+ .brief-sheet .scroll{overflow:visible;border:0}
+ .brief-sheet th,.brief-sheet td{font-size:9pt;padding:3px 6px}
+ .brief-sheet h3{font-size:10.5pt}
+ .brief-sheet h2{font-size:17pt}
+ .brief-sheet footer,.brief-sheet small{font-size:8pt}
+ .brief-sheet tr,.brief-grid>div{break-inside:avoid}
+}
 </style>
 <header class="masthead">
  <div class="brand"><div class="brand-name"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%23e8f7da%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036C31%2026%2026%2018%2015%2017c1%2011%206%2017%2017%2019Z%22%20fill%3D%22%2372a948%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036c0-13%206-23%2019-24-1%2013-7%2022-19%2024Z%22%20fill%3D%22%232c6940%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2042v-9%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Cpath%20d%3D%22M14%2052h36%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Crect%20x%3D%2217%22%20y%3D%2243%22%20width%3D%227%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%2391bd59%22%2F%3E%0A%20%3Crect%20x%3D%2229%22%20y%3D%2240%22%20width%3D%227%22%20height%3D%2211%22%20rx%3D%222%22%20fill%3D%22%235a903d%22%2F%3E%0A%20%3Crect%20x%3D%2241%22%20y%3D%2236%22%20width%3D%227%22%20height%3D%2215%22%20rx%3D%222%22%20fill%3D%22%232c6940%22%2F%3E%0A%3C%2Fsvg%3E%0A" alt="" width="58" height="58"><h1>菜投</h1></div><a class="source-link" href="https://github.com/guangzhouchen887-hash/caitou-open" target="_blank" rel="noopener noreferrer">GitHub 源码</a></div>
@@ -326,7 +357,7 @@ footer{margin-block:22px;color:var(--muted);font-size:.86rem}
 </details>
 <div class="actions sample-shelf" id="filingSamples" hidden aria-label="可直接查看的年报"></div>
 <h2 id="list-title">每日 20 家</h2>
-<p id="historyFocus" class="sub" hidden>历史估值重点样本 4 家：<a href="#code=000333">美的集团</a>、<a href="#code=600519">贵州茅台</a>、<a href="#code=002032">苏泊尔</a>、<a href="#code=600036">招商银行</a>。每日名单按当前数据轮换，各公司的历史证据覆盖以详情为准。</p>
+<p id="historyFocus" class="sub" hidden>历史估值重点样本 7 家：<a href="#code=000333">美的集团</a>、<a href="#code=600519">贵州茅台</a>、<a href="#code=002032">苏泊尔</a>、<a href="#code=600036">招商银行</a>、<a href="#code=000651">格力电器</a>、<a href="#code=000858">五粮液</a>、<a href="#code=002415">海康威视</a>。每日名单按当前数据轮换，各公司的历史证据覆盖以详情为准。</p>
 <p id="status" role="status"></p>
 <div id="filterReview" hidden></div>
 <div class="actions" id="rankTabs" hidden aria-label="今日榜单">
@@ -405,7 +436,7 @@ footer{margin-block:22px;color:var(--muted);font-size:.86rem}
  <p>演示模式使用虚构数据。可选联网模式由服务器向上游提交股票代码。 查询时会向服务端提交搜索内容；联网查询会向上游发送股票代码。不要输入个人资料或密钥。</p>
  <!-- LOCAL_ADVANCED -->
 </details>
-<footer>公开研究版 v2.40.0 · 修改于 2026-12-25 07:56:51（北京时间）</footer>
+<footer>公开研究版 v2.41.0 · 修改于 2026-12-25 08:16:59（北京时间）</footer>
 <script>
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const get=id=>document.getElementById(id), form=get('filters'), status=get('status'), company=get('company');
@@ -595,6 +626,89 @@ function evidenceStrip(snapshot,main,history,loading,failed){
  return box;
 }
 
+const reviewedAnnualLinks={"000651": {"year": "2025", "url": "https://static.cninfo.com.cn/finalpage/2026-04-29/1225250395.PDF#page=2"}, "000858": {"year": "2025", "url": "https://static.cninfo.com.cn/finalpage/2026-04-30/1225273090.PDF#page=3"}, "002415": {"year": "2025", "url": "https://static.cninfo.com.cn/finalpage/2026-04-18/1225123061.PDF#page=4"}, "000333": {"year": "2025", "url": "https://static.cninfo.com.cn/finalpage/2026-03-31/1225065145.PDF#page=276"}, "600519": {"year": "2025", "url": "https://static.cninfo.com.cn/finalpage/2026-04-17/1225114741.PDF#page=6"}, "002032": {"year": "2025", "url": "https://static.cninfo.com.cn/finalpage/2026-04-03/1225076803.PDF#page=2"}, "600036": {"year": "2025", "url": "https://static.cninfo.com.cn/finalpage/2026-03-28/1225047778.PDF#page=3"}};
+// 与详情页共享快照。只读展示，不另发请求，也不对缺失年份做插值。
+function makeBrief({code,name,snapshot,data,history,loading,failed}){
+ const r=data?.research||snapshot.demo_research||snapshot.research||{};
+ const q=r.current||{}, overview=r.overview||{}, thesis=r.investment_thesis||{};
+ const hk=isHongKong(code);
+ const industry=r.industry||snapshot.industry||'行业未核实';
+ const financial=!!r.comparison_notice||/银行|保险|证券|多元金融/.test(industry+' '+name);
+ const records=data?.rows?.length?data.rows:snapshot.reports||[];
+ const annual=(r.annual?.length?r.annual:records).filter(x=>hk?x.annual===true:/^\d{4}-12-31$/.test(x.period))
+  .slice().sort((a,b)=>a.period.localeCompare(b.period)).slice(-5);
+ const latest=annual.at(-1);
+ const sheet=el('article');sheet.className='brief-sheet';
+ function whenAvailable(){return q.quote_day||data?.quote?.time||snapshot.quote_time;}
+ const source=demoMode?'虚构演示':!records.length&&!whenAvailable()?'待补数据':data?.cached?'缓存':data?'联网快照':'内置档案';
+ const stale=failed||data?.freshness==='stale'||data?.stale||data?.reports_stale||data?.quote?.stale;
+ const banner=el('div');banner.className='brief-top';
+ banner.append(el('strong','菜投  /  公司研究简报'),el('span',source+(stale?' · 更新未完成，留意旧值':loading?' · 正在更新':'') ));
+ const title=el('h2',(name&&name!==code?name+'  ':'')+code);title.id='briefTitle';
+ const when=whenAvailable();
+ const period=records.map(x=>x.period).filter(Boolean).sort().at(-1)||latest?.period;
+ sheet.append(banner,title,el('p',[industry,'行情 '+(when||'待核实'),'最新报表 '+(period||'未取得')].join('  ·  ')));
+ const stats=el('div');stats.className='brief-stats';
+ const num=(v,unit='')=>numeric(v)?metric(v)+unit:'—';
+ const add=(label,value)=>{const n=el('div');n.append(el('small',label),el('strong',value));stats.append(n);};
+ if(hk){
+  add('股价',num(data?.quote?.price,' '+(data?.quote?.currency||'币种待核')));
+  add('年报披露 ROE',num(latest?.roe,'%'));
+ }else{
+  add('TTM PE',num(q.pe,' 倍'));add('行情日五年 ROE',num(q.roe,'%'));
+  add('市赚率',num(q.ratio));add('五年扣非盈利',num(overview.positive?.value,' / 5 年'));
+ }
+ sheet.append(stats);
+ const grid=el('div');grid.className='brief-grid';
+ const card=(heading,body)=>{const item=el('div');item.append(el('h3',heading),el('p',body));grid.append(item);};
+ const value=(row,k)=>numeric(row?.[k])?amountWithCurrency(row[k],reportCurrency(row,code)):'—';
+ const span=latest?.period||'年度待核';
+ card('01　收入与利润',latest?span+' 年报 · '+(latest.revenue_label||'营收')+' '+value(latest,'revenue')+'，归母净利润 '+value(latest,'profit')+'。'+(latest.revenue_reason||'主营构成需核对分部披露。'):'缺少年报。先核对主营业务分部、收入及归母净利润。');
+ const series=annual.map(x=>x.roe);
+ const complete=annual.length===5&&series.every(numeric)&&annual.every((x,i)=>+x.period.slice(0,4)===+annual[0].period.slice(0,4)+i);
+ card('02　盈利稳定性',!hk&&complete?'五年加权 ROE 从 '+num(series[0],'%')+' 到 '+num(series.at(-1),'%')+'，最低 '+num(Math.min(...series),'%')+'。':'年报数据或口径不足，不推算连续五年趋势。');
+ const d=[...(r.dupont||[])].sort((a,b)=>String(b.period).localeCompare(String(a.period)))[0];
+ card('03　ROE 从哪里来',financial?'金融企业需单独研究利差、资本充足率或承保表现，通用杜邦模型不适用。':d&&[d.margin,d.turnover,d.multiplier].every(numeric)?
+  d.period+' · 合并净利率 '+num(d.margin,'%')+' × 总资产周转 '+num(d.turnover,' 次')+' × 权益乘数 '+num(d.multiplier)+'。与披露加权 ROE 口径有别。':'合并净利率、周转率或权益乘数未齐，暂不拆解。');
+ card('04　利润与现金流',financial?'金融企业的经营现金流受金融资产和负债变动影响，不套用工商业现金流指标。':
+  '年度经营现金流 '+value(latest,'ocf')+'。'+(numeric(overview.cash?.value)?(overview.cash.period||'五年')+' 经营现金流合计 ÷ 归母利润合计为 '+num(overview.cash.value,' 倍')+'。':overview.cash?.reason||'缺少可比的五年现金流数据。'));
+ const stress=thesis.stress_tests?.ex_top2_peak_years?.ex_top2_parent_pr_vs_5y_roe;
+ card('05　估值假设',hk?'港股估值口径待核实，暂不计算市赚率。':financial?'仅观察个股自身历史。跨行业排序和工商业压力测试不适用。':
+  (thesis.core_bets?.bet_summary_plain_zh||q.reason||'缺少估值依据。')+(numeric(stress)?' 剔除盈利最高两年后，情景市赚率 '+num(stress)+'。':''));
+ const trigger=thesis.falsification_triggers?.find(t=>t.measurable&&t.trigger);
+ const warning=r.quality_checks?.items?.find(x=>x.warning===true);
+ card('06　什么会推翻假设',financial?'复核资产质量、减值及资本消耗是否改变了盈利可持续性。':trigger?
+  '情景触发条件 · '+trigger.trigger+'。'+(trigger.consequence||''):warning?.reason||'核对利润增长是否伴随回款。证据不足，暂不设量化阈值。');
+ sheet.append(grid);
+ if(annual.length){
+  sheet.append(el('h3','年报原值 · 金额单位为亿'+(hk?'，币种见各行':'元')));
+  sheet.append(scrollTable(['报告期','ROE','营收','归母利润','经营现金流'],annual.map(x=>[x.period+(hk?' '+(x.currency||'币种待核'):''),num(x.roe,'%'),amount(x.revenue),amount(x.profit),amount(x.ocf)])));
+ }
+ const foot=el('footer');
+ const date=data?.checked_at||data?.fetched;
+ const points=history?.coverage?.verified_roe_points;
+ foot.append(el('p',[data?.source||latest?.source||snapshot.report_source||'财报来源待核',q.quote_source,date?'查询 '+date:'',numeric(points)?'历史市赚率可追溯 '+points+' 点':''].filter(Boolean).join(' · ')));
+ const citation=!demoMode&&reviewedAnnualLinks[code];
+ const link=citation?safeSource(citation.url,citation.year+' 年加权 ROE 公告依据'):safeSource(data?.source_url||snapshot.source_url,'查阅公告');
+ if(link){link.target='_blank';foot.append(link);}
+ foot.append(el('small',' “—” 表示缺失或不适用。'+(hk?'港股按披露币种展示。':'市赚率按行情日 TTM PE 除以五年平均 ROE 百分数计算。')+'情景测算仅供研究。'));
+ sheet.append(foot);
+ return sheet;
+}
+function briefControls(read){
+ const dialog=el('dialog');dialog.id='briefDialog';dialog.setAttribute('aria-labelledby','briefTitle');
+ const actions=el('div');actions.className='actions';
+ const open=el('button','一页研究报告'),print=el('button','打印 / 保存 PDF'),back=el('button','回到详情');
+ open.className='action-primary';
+ for(const btn of [open,print,back])btn.type='button';
+ const refresh=()=>{if(dialog.open)dialog.replaceChildren(actions,makeBrief(read()));};
+ open.onclick=()=>{dialog.showModal();refresh();dialog.scrollTop=0;back.focus({preventScroll:true});};
+ back.onclick=()=>dialog.close();
+ print.onclick=()=>window.print();
+ actions.append(print,back);dialog.append(actions);
+ return {dialog,open,refresh};
+}
+
 function table(headers,rows){
  const t=el('table'),h=el('tr'),thead=el('thead'),body=el('tbody');headers.forEach(v=>{const th=el('th',v);th.scope='col';h.append(th);});thead.append(h);t.append(thead);
  for(const values of rows){const r=el('tr');values.forEach(v=>{const cell=el('td',v instanceof Node?null:v??'—');if(v instanceof Node)cell.append(v);else if(/^-?[\d,.]+(?:%| 倍)?$/.test(v??''))cell.className='num';r.append(cell);});body.append(r);}
@@ -714,7 +828,7 @@ function showRoeHistory(history,hk=false){
 }
 function showRatioHistory(history,loading=false){
  const box=section('历史市赚率','detail-valuation');
- if(online&&!history?.demo)box.append(el('small','历史估值重点样本 4 家：美的集团、贵州茅台、苏泊尔、招商银行。'));
+ if(online&&!history?.demo)box.append(el('small','历史估值重点样本 7 家：美的集团、贵州茅台、苏泊尔、招商银行、格力电器、五粮液、海康威视。'));
  const points=history?.points||[];
  if(history?.coverage){
   const coverage=history.coverage,years=coverage.disclosure_years;
@@ -1382,14 +1496,17 @@ async function show(code,{name=code, updateLink=true}={}){
  function updateEvidence(){
   const previous=evidence.firstChild?.open;
   const info=evidenceStrip(snapshot,main?.rows?.length?main:filings||main,historical,mainLoading,refreshFailed);
-  info.open=!!previous;evidence.replaceChildren(info);
+  info.open=!!previous;evidence.replaceChildren(info);brief.refresh();
  }
  const currentIndustry=()=>main?.research?.industry||snapshot?.industry||snapshot?.research?.industry||'';
  if(online&&!hk&&/^(?:00|30|60|68)\d{4}$/.test(code))blocks.profit.after(cycleRiskControls(code,id,currentIndustry));
  const trail=companyQueryTrail(online&&!hk,()=>id===detailSerial);
  if(!online)trail.mark('financial','当前为离线模式');
  const layout=el('div');layout.className='detail-layout';layout.append(trail.panel,research);
- company.replaceChildren(heading,controls,nav,layout);
+ const brief=briefControls(()=>({code,name:displayName,snapshot,data:main?.rows?.length?main:filings||main,
+  history:historical,loading:mainLoading,failed:refreshFailed}));
+ controls.prepend(brief.open);
+ company.replaceChildren(heading,controls,nav,layout,brief.dialog);
  company.scrollIntoView({block:'start'});heading.focus({preventScroll:true});
  function updateName(raw){
   const label=typeof raw==='string'?raw.trim():'';

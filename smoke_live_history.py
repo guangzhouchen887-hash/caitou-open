@@ -1,4 +1,4 @@
-"""Check the public history promised for the four audited sample companies."""
+"""Check the public history promised for the seven audited sample companies."""
 
 import argparse
 import json
@@ -11,7 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
-SAMPLES = ('000333', '600519', '002032', '600036')
+SAMPLES = ('000333', '600519', '002032', '600036', '000651', '000858', '002415')
 MIN_VERIFIED_POINTS = 20
 BEIJING = timezone(timedelta(hours=8))
 
@@ -50,7 +50,13 @@ def check_company(base, code, today):
     ]
     count = len(verified)
     for point in verified:
-        roe = mean(row['roe'] for row in point['roe_years'])
+        years = point['roe_years']
+        periods = [int(row['period'][:4]) for row in years]
+        if (periods != list(range(periods[0],periods[0]+5))
+                or any(not row['period'].endswith('-12-31') or not row['period'] < row['available_at'] < point['quote_date']
+                       for row in years)):
+            raise ValueError(f"{point['quote_date']}: invalid filing dates or non-consecutive years")
+        roe = mean(row['roe'] for row in years)
         if (not math.isclose(point['roe'],roe,rel_tol=1e-9,abs_tol=1e-9) or roe <= 0
                 or not math.isclose(point['ratio'],point['pe']/roe,rel_tol=1e-9,abs_tol=1e-9)):
             raise ValueError(f"{point['quote_date']}: history formula mismatch")

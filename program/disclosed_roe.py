@@ -1,6 +1,42 @@
 """Issuer disclosures used for the annual weighted ROE in historical estimates."""
 
 _FILINGS = {
+    '000651.SZ': (
+        ('2016-12-31', '2017-04-27', 30.41, 'https://static.cninfo.com.cn/finalpage/2017-04-27/1203403929.PDF#page=2'),
+        ('2017-12-31', '2018-04-26', 37.44, 'https://static.cninfo.com.cn/finalpage/2018-04-26/1204792476.PDF#page=2'),
+        ('2018-12-31', '2019-04-29', 33.36, 'https://static.cninfo.com.cn/finalpage/2019-04-29/1206125366.PDF#page=3'),
+        ('2019-12-31', '2020-04-30', 25.72, 'https://static.cninfo.com.cn/finalpage/2020-04-30/1207685437.PDF#page=3'),
+        ('2020-12-31', '2021-04-29', 18.88, 'https://static.cninfo.com.cn/finalpage/2021-04-29/1209855295.PDF#page=3'),
+        ('2021-12-31', '2022-04-30', 21.34, 'https://static.cninfo.com.cn/finalpage/2022-04-30/1213262531.PDF#page=2'),
+        ('2022-12-31', '2023-04-29', 24.19, 'https://static.cninfo.com.cn/finalpage/2023-04-29/1216702248.PDF#page=3'),
+        ('2023-12-31', '2024-04-30', 26.53, 'https://static.cninfo.com.cn/finalpage/2024-04-30/1219928435.PDF#page=2'),
+        ('2024-12-31', '2025-04-28', 25.42, 'https://static.cninfo.com.cn/finalpage/2025-04-28/1223330640.PDF#page=2'),
+        ('2025-12-31', '2026-04-29', 20.30, 'https://static.cninfo.com.cn/finalpage/2026-04-29/1225250395.PDF#page=2'),
+    ),
+    '000858.SZ': (
+        ('2016-12-31', '2017-03-31', 15.01, 'https://static.cninfo.com.cn/finalpage/2017-03-31/1203237103.PDF#page=2'),
+        ('2017-12-31', '2018-04-28', 19.38, 'https://static.cninfo.com.cn/finalpage/2018-04-28/1204824586.PDF#page=2'),
+        ('2018-12-31', '2019-03-28', 22.80, 'https://static.cninfo.com.cn/finalpage/2019-03-28/1205949074.PDF#page=2'),
+        ('2019-12-31', '2020-04-28', 25.26, 'https://static.cninfo.com.cn/finalpage/2020-04-28/1207640833.PDF#page=2'),
+        ('2020-12-31', '2021-04-28', 24.94, 'https://static.cninfo.com.cn/finalpage/2021-04-28/1209837804.PDF#page=2'),
+        ('2021-12-31', '2022-04-29', 25.30, 'https://static.cninfo.com.cn/finalpage/2022-04-29/1213222210.PDF#page=3'),
+        ('2022-12-31', '2023-04-29', 25.28, 'https://static.cninfo.com.cn/finalpage/2023-04-29/1216689088.PDF#page=3'),
+        ('2023-12-31', '2024-04-29', 25.06, 'https://static.cninfo.com.cn/finalpage/2024-04-29/1219873639.PDF#page=3'),
+        ('2024-12-31', '2025-04-26', 23.35, 'https://static.cninfo.com.cn/finalpage/2025-04-26/1223311582.PDF#page=3'),
+        ('2025-12-31', '2026-04-30', 6.89, 'https://static.cninfo.com.cn/finalpage/2026-04-30/1225273090.PDF#page=3'),
+    ),
+    '002415.SZ': (
+        ('2016-12-31', '2017-04-14', 34.56, 'https://static.cninfo.com.cn/finalpage/2017-04-14/1203296053.PDF#page=5'),
+        ('2017-12-31', '2018-04-21', 34.96, 'https://static.cninfo.com.cn/finalpage/2018-04-21/1204675585.PDF#page=9'),
+        ('2018-12-31', '2019-04-20', 33.99, 'https://static.cninfo.com.cn/finalpage/2019-04-20/1206061046.PDF#page=27'),
+        ('2019-12-31', '2020-04-25', 30.53, 'https://static.cninfo.com.cn/finalpage/2020-04-25/1207602642.PDF#page=40'),
+        ('2020-12-31', '2021-04-17', 27.72, 'https://static.cninfo.com.cn/finalpage/2021-04-17/1209712160.PDF#page=56'),
+        ('2021-12-31', '2022-04-16', 28.99, 'https://static.cninfo.com.cn/finalpage/2022-04-16/1212941492.PDF#page=69'),
+        ('2022-12-31', '2023-04-15', 19.62, 'https://static.cninfo.com.cn/finalpage/2023-04-15/1216417177.PDF#page=5'),
+        ('2023-12-31', '2024-04-20', 19.64, 'https://static.cninfo.com.cn/finalpage/2024-04-20/1219703116.PDF#page=3'),
+        ('2024-12-31', '2025-04-19', 15.34, 'https://static.cninfo.com.cn/finalpage/2025-04-19/1223153108.PDF#page=3'),
+        ('2025-12-31', '2026-04-18', 17.30, 'https://static.cninfo.com.cn/finalpage/2026-04-18/1225123061.PDF#page=4'),
+    ),
     '000333.SZ': (
         ('2016-12-31', '2017-03-31', 26.88, 'https://disc.static.szse.cn/disc/disk01/finalpage/2017-03-31/de0f0d93-7f68-400d-9216-b9d0adc31dc0.PDF'),
         ('2017-12-31', '2018-03-31', 25.88, 'https://static.cninfo.com.cn/finalpage/2018-03-31/1204557296.PDF#page=196'),
@@ -51,6 +87,15 @@ _FILINGS = {
 
 # Report period, first disclosure where recorded, version disclosure, ROE, source.
 _COMPARATIVES = {
+    '000651.SZ': (
+        ('2016-12-31', '2017-04-27', '2018-04-26', 30.44, 'https://static.cninfo.com.cn/finalpage/2018-04-26/1204792476.PDF#page=2'),
+    ),
+    '000858.SZ': (
+        ('2021-12-31', '2022-04-29', '2024-04-29', 25.31, 'https://static.cninfo.com.cn/finalpage/2024-04-29/1219873639.PDF#page=3'),
+    ),
+    '002415.SZ': (
+        ('2016-12-31', '2017-04-14', '2018-04-21', 34.58, 'https://static.cninfo.com.cn/finalpage/2018-04-21/1204675585.PDF#page=9'),
+    ),
     '002032.SZ': (
         ('2016-12-31', None, '2019-03-28', 23.41, 'https://static.cninfo.com.cn/finalpage/2019-03-28/1205946656.PDF#page=2'),
         ('2017-12-31', '2018-03-31', '2019-03-28', 26.15, 'https://static.cninfo.com.cn/finalpage/2019-03-28/1205946656.PDF#page=2'),
