@@ -41,4 +41,4 @@ class ResearchPoolTests(unittest.TestCase):
         self.assertIn('当前程序版本 **v'+meta['version']+'**', (ROOT/'README.md').read_text('utf8'))
         for script in ('pool.js','query.js'):
             self.assertIn('!program/'+script,(ROOT/'.dockerignore').read_text('utf8').splitlines())
-        self.assertTrue((ROOT/('启动_菜投_'+meta['label']+'.cmd')).is_file())
+        self.assertIn('hosted.py', (ROOT/'启动菜投.cmd').read_text('utf8'))

@@ -93,6 +93,20 @@ def demonstration():
                     valuation_reference=val_ref,
                     incremental_equity_return_3y=inc_roe,
                     magic=magic_info)
+        if index == 1:
+            from trade_credit import diagnosis
+            ledger = {}
+            for p, row in reports.items():
+                a = row['assets']
+                ledger[p] = dict(ACCOUNTS_PAYABLE=.09*a, NOTE_PAYABLE=.02*a, PREPAYMENT=.01*a,
+                                 CONTRACT_LIAB=.04*a, ADVANCE_RECEIVABLES=0, NOTE_RECE=.01*a,
+                                 ACCOUNTS_RECE=(.04+.005*(int(p[:4])-2017))*a, FINANCE_RECE=.01*a,
+                                 CONTRACT_ASSET=.005*a, INVENTORY=.10*a, TOTAL_ASSETS=a,
+                                 TOTAL_LIABILITIES=a-row['equity'])
+            detail['trade_credit'] = dict(diagnosis(dict(
+                GBALANCE=ledger,
+                GINCOME={p: dict(OPERATE_INCOME=r['revenue']) for p,r in reports.items()},
+                GCASHFLOW={p: dict(NETCASH_OPERATE=r['ocf']) for p,r in reports.items()}),industry),demo=True)
         rows.append(dict(code=code,name='示例·'+name,industry=industry,
             broad_cycle=d2_card['broad_cycle_hit'],broad_cycle_flag=d2_card['broad_cycle_industry_flag'],
             min_annual_roe=d2_card['min_annual_roe'],all_5y_roe_ge_8=d2_card['all_5y_roe_ge_8'],

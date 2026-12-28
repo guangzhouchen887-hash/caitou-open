@@ -1,6 +1,7 @@
 **
 !Dockerfile
 !hosted.py
+!disclosed_roe_catalog.json
 !index.html
 !requirements-web.txt
 !program/
@@ -14,4 +15,5 @@
 !program/query.js
 !program/pool.js
 !program/brief.js
+!program/trade_credit.js
 !program/research_backtest.html

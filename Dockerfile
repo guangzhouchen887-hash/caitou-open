@@ -2,7 +2,7 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY requirements-web.txt .
 RUN pip install --no-cache-dir -r requirements-web.txt
-COPY hosted.py index.html ./
+COPY hosted.py index.html disclosed_roe_catalog.json ./
 COPY program ./program
 RUN useradd --create-home --uid 10001 caitou
 USER caitou

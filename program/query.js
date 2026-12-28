@@ -46,14 +46,14 @@ async function api(path,detail=null){
  try{return await entry.promise;}
  finally{clearTimeout(timer);if(requests.get(path)===entry)requests.delete(path);}
 }
-function evidenceStrip(snapshot,main,history,loading,failed){
+function evidenceStrip(snapshot,main,history,loading,failed,historyLoading){
  const box=el('details');box.className='data-evidence';
  const rows=main?.rows?.length?main.rows:snapshot.reports||[];
  const r=main?.research||snapshot.demo_research||snapshot.research||{};
  const date=r.current?.quote_day||main?.quote?.time||snapshot.quote_time;
  const latest=rows.map(row=>row.period).filter(Boolean).sort().at(-1);
  const flags=[];
- if(main?.stale||main?.quote?.stale||main?.reports_stale||failed)flags.push('更新未完成，留意旧值');
+ if(main?.stale||main?.freshness==='stale'||main?.quote?.stale||main?.reports_stale||failed||((!main?.rows?.length||!main?.research)&&snapshot.stale))flags.push('更新未完成，留意旧值');
  if(!rows.length)flags.push('缺财报');
  if(!date)flags.push('缺行情日期');
  const source=main?.rows?.length?main.source:snapshot.report_source;
@@ -64,7 +64,7 @@ function evidenceStrip(snapshot,main,history,loading,failed){
   ['财报来源',source||'来源待核实'],
   ['披露记录',rows.length?rows.length+' 条，最新 '+(latest||'日期缺失'):'未取得'],
   ['查询时间',main?.checked_at||main?.fetched||'未提供'],
-  ['历史估值',isHongKong(snapshot.code)?'暂不适用':history?.points?.length?history.points.length+' 个记录点':'未加载或缺少记录']
+  ['历史估值',historyEvidence(history,isHongKong(snapshot.code),historyLoading)]
  ];
  const grid=el('div');grid.className='data-grid';
  for(const [k,v] of items){const cell=el('div');cell.append(el('small',k),el('strong',v));grid.append(cell);}

@@ -14,7 +14,7 @@ import simple_data
 from request_budget import Limited, client
 from public_research import rank_daily
 from version_info import VERSION_LABEL
-from disclosed_roe import _FILINGS
+from disclosed_roe import latest_citations
 
 
 def configure():
@@ -27,9 +27,8 @@ def configure():
 
 
 def render_page(standalone=False):
-    citations = {sec[:6]: {'year':rows[-1][0][:4], 'url':rows[-1][3]}
-                 for sec,rows in _FILINGS.items() if rows}
-    return (PROGRAM/'simple.html').read_text('utf-8').replace('__LATEST_FILINGS__',json.dumps(citations).replace('<',r'\u003c')).replace('__POOL_JS__',(PROGRAM/'pool.js').read_text('utf-8')).replace('__BRIEF_JS__',(PROGRAM/'brief.js').read_text('utf-8')).replace('__QUERY_JS__',(PROGRAM/'query.js').read_text('utf-8')).replace('__VERSION_LABEL__','公开研究版 '+VERSION_LABEL).replace(
+    citations = latest_citations()
+    return (PROGRAM/'simple.html').read_text('utf-8').replace('__LATEST_FILINGS__',json.dumps(citations).replace('<',r'\u003c')).replace('__POOL_JS__',(PROGRAM/'pool.js').read_text('utf-8')).replace('__TRADE_CREDIT_JS__',(PROGRAM/'trade_credit.js').read_text('utf-8')).replace('__BRIEF_JS__',(PROGRAM/'brief.js').read_text('utf-8')).replace('__QUERY_JS__',(PROGRAM/'query.js').read_text('utf-8')).replace('__VERSION_LABEL__','公开研究版 '+VERSION_LABEL).replace(
         '__PR_CHANGE_JS__',(PROGRAM/'pr_change.js').read_text('utf-8')).replace(
         '__PR_BACKTEST__',(PROGRAM/'research_backtest.html').read_text('utf-8')).replace(
         '__WORKSPACE_NOTICE__','演示模式使用虚构数据。可选联网模式由服务器向上游提交股票代码。').replace(
@@ -121,7 +120,7 @@ class Gateway(BaseHTTPRequestHandler):
                     return self.response(200,{'period':None,'items':[],'reason':'金融行业不适用这组工商业周转和现金流预警。'})
                 simple_data.take_upstream_slot()
                 try:
-                    return self.response(200,snapshot(code,industry))
+                    return self.response(200,snapshot(code,industry,name=name))
                 finally:
                     simple_data.SLOTS.release()
             if path.path=='/api/akshare_financials':
