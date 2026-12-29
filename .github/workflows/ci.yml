@@ -19,5 +19,6 @@ jobs:
       - run: node test_brief.cjs
       - run: node test_summary.cjs
       - run: node test_trade_credit.cjs
+      - run: node test_cash.cjs
       - run: python -B build_demo.py
       - run: git diff --exit-code -- index.html program/demo_snapshot.json

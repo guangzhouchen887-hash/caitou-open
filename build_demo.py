@@ -105,8 +105,9 @@ def demonstration():
                                  TOTAL_LIABILITIES=a-row['equity'])
             detail['trade_credit'] = dict(diagnosis(dict(
                 GBALANCE=ledger,
-                GINCOME={p: dict(OPERATE_INCOME=r['revenue']) for p,r in reports.items()},
-                GCASHFLOW={p: dict(NETCASH_OPERATE=r['ocf']) for p,r in reports.items()}),industry),demo=True)
+                CAPEX={p: dict(CONSTRUCT_LONG_ASSET=.04*r['assets']) for p,r in reports.items()},
+                GINCOME={p: dict(OPERATE_INCOME=r['revenue'],NETPROFIT=income[p]['net']) for p,r in reports.items()},
+                GCASHFLOW={p: dict(NETCASH_OPERATE=r['ocf']) for p,r in reports.items()}),industry, market_cap=latest_quote['cap'], quote_date=DAY.isoformat()),demo=True)
         rows.append(dict(code=code,name='示例·'+name,industry=industry,
             broad_cycle=d2_card['broad_cycle_hit'],broad_cycle_flag=d2_card['broad_cycle_industry_flag'],
             min_annual_roe=d2_card['min_annual_roe'],all_5y_roe_ge_8=d2_card['all_5y_roe_ge_8'],

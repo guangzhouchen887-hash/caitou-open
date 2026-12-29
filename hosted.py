@@ -120,7 +120,9 @@ class Gateway(BaseHTTPRequestHandler):
                     return self.response(200,{'period':None,'items':[],'reason':'金融行业不适用这组工商业周转和现金流预警。'})
                 simple_data.take_upstream_slot()
                 try:
-                    return self.response(200,snapshot(code,industry,name=name))
+                    current = {} if cached.get('stale') else research.get('current') or {}
+                    return self.response(200,snapshot(code,industry,name=name,
+                        market_cap=current.get('market_cap'),quote_date=current.get('quote_day')))
                 finally:
                     simple_data.SLOTS.release()
             if path.path=='/api/akshare_financials':

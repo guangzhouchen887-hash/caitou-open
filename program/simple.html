@@ -1169,7 +1169,7 @@ function writePermalink(code){
 const readPermalink=()=>new URLSearchParams(location.hash.slice(1)).get('code');
 function cycleRiskControls(code,id,getIndustry=()=>''){
  const panel=el('details'), button=el('button','读取最新可用财报'), status=el('p'), result=el('div');
- panel.append(el('summary','周期风险 · 五项财报检查与产业链占款'),
+ panel.append(el('summary','周期风险 · 五项财报检查、产业链占款与自由现金流'),
    el('p','以下阈值是待回测的研究假设。结果仅用于复核，不计入筛选排名。银行、券商和保险等行业的周转指标不宜套用。'),
    button,status,result);
  const formulas=el('details');

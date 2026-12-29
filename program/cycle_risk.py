@@ -19,6 +19,7 @@ CREDIT_FIELDS = TABLES['GBALANCE'] + (
     'ACCOUNTS_PAYABLE', 'NOTE_PAYABLE', 'NOTE_RECE', 'FINANCE_RECE',
     'PREPAYMENT', 'CONTRACT_ASSET', 'NOTE_ACCOUNTS_PAYABLE', 'NOTE_ACCOUNTS_RECE', 'TOTAL_ASSETS', 'TOTAL_LIABILITIES',
 )
+CASH_FIELDS = TABLES['GCASHFLOW'] + ('CONSTRUCT_LONG_ASSET',)
 LABELS = ('单季毛利率', '存货周转天数', '应收账款周转天数', '合同负债与存货', 'TTM 经营现金流／净利润')
 ENDS = ('03-31', '06-30', '09-30', '12-31')
 _CACHE = {}
@@ -159,10 +160,10 @@ def assess(tables):
     return {'period': period, 'items': items, **_tri_state(items)}
 
 
-def load(code, asof, slot=None, *, industry='', name=''):
+def load(code, asof, slot=None, *, industry='', name='', market_cap=None, quote_date=''):
     from trade_credit import diagnosis
     payload, tables = _read_tables(code, asof)
-    return {**payload, 'trade_credit': diagnosis(tables, industry, name)}
+    return {**payload, 'trade_credit': diagnosis(tables, industry, name, market_cap=market_cap, quote_date=quote_date)}
 
 
 def _read_tables(code, asof):
@@ -179,11 +180,16 @@ def _read_tables(code, asof):
     def read(item):
         table, fields = item
         try:
-            requested = CREDIT_FIELDS if table == 'GBALANCE' else fields
+            requested = {'GBALANCE': CREDIT_FIELDS, 'GCASHFLOW': CASH_FIELDS}.get(table, fields)
             rows = fetch_rows(sec, table, requested)
             # Select original reports independently of new line-item conflicts.
             original = pack(rows, asof, fields)
-            credit = pack(rows, asof, requested, keep_conflicts=True) if table == 'GBALANCE' else original
+            if table == 'GCASHFLOW':
+                credit = pack(rows, asof, ('CONSTRUCT_LONG_ASSET',), keep_conflicts=True)
+            elif table == 'GBALANCE':
+                credit = pack(rows, asof, requested, keep_conflicts=True)
+            else:
+                credit = original
             return table, original, credit, None
         except (ValueError, OSError, TypeError, KeyError, RuntimeError):
             return table, {}, {}, table
@@ -192,9 +198,13 @@ def _read_tables(code, asof):
     errors = [error for _, _, _, error in results if error]
     if len(errors) == len(TABLES):
         raise OSError('公开财报暂不可用，请稍后重试')
-    payload = ({**assess({table: data for table, data, _, _ in results}),
+    original = {table: data for table, data, _, _ in results}
+    credit_tables = dict(original)
+    for table, _, credit, _ in results:
+        credit_tables['CAPEX' if table == 'GCASHFLOW' else table] = credit
+    payload = ({**assess(original),
                'unavailable_tables': errors, 'source': '东方财富合并财报 · 当前可获得版本'},
-               {table: credit for table, _, credit, _ in results})
+               credit_tables)
     if not errors:
         with LOCK:
             expired = [k for k, (exp, _) in _CACHE.items() if exp <= now]
@@ -207,12 +217,17 @@ def _read_tables(code, asof):
     return payload
 
 
-def snapshot(code, industry='', *, name=''):
+def snapshot(code, industry='', *, name='', market_cap=None, quote_date=''):
     from public_research import is_financial
 
     if not re.fullmatch(r'(?:00|30|60|68)\d{4}', code, re.ASCII):
         raise ValueError('周期风险目前覆盖沪深 A 股')
     if is_financial(industry,name,code):
         return {'period': None, 'items': [], 'reason': '金融行业不适用这组工商业周转和现金流预警。'}
-    return load(code, datetime.now(timezone(timedelta(hours=8))).date().isoformat(), int(monotonic() // 600),
-                industry=industry, name=name)
+    today = datetime.now(timezone(timedelta(hours=8))).date()
+    from simple_data import iso_day
+    day = iso_day(quote_date)
+    if not day or not 0 <= (today - day).days <= 7:
+        market_cap, quote_date = None, ''
+    return load(code, today.isoformat(), int(monotonic() // 600), industry=industry,
+                name=name, market_cap=market_cap, quote_date=quote_date)

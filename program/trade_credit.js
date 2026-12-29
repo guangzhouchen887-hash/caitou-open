@@ -44,12 +44,12 @@ function tradeCreditCard(data,code='') {
   ['扣合同资产后','extended'],['扣存货后','after_inventory'],['六项对照','six'],
   ['应付账款及票据','payable'],['TTM 营收','revenue'],['TTM 经营现金流','ocf'],['资产负债率','debt_ratio','%']
  ];
- function matrix(rows,label,raw=false){
+ function matrix(rows,label,raw=false,columns=metrics){
   const wrap=node('div',null,'max-width:100%;overflow:auto;border:1px solid #e1e8e4;border-radius:9px;margin:8px 0');
   wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',label);
   const table=node('table',null,'width:100%;min-width:0;white-space:nowrap;font-size:.84rem;font-variant-numeric:tabular-nums;border-collapse:separate;border-spacing:0');
   table.setAttribute('aria-label',label);
-  const fields=raw?[...new Set(rows.flatMap(row=>Object.keys(row.raw||{})))].map(k=>[k,k]):metrics;
+  const fields=raw?[...new Set(rows.flatMap(row=>Object.keys(row.raw||{})))].map(k=>[k,k]):columns;
   const head=node('thead'),body=node('tbody');
   function line(title,values,header){
    const row=node('tr');
@@ -78,6 +78,58 @@ function tradeCreditCard(data,code='') {
   const box=node('details',null,'min-width:0;max-width:100%;box-sizing:border-box;padding:9px 12px;margin:8px 0');
   box.append(node('summary',title,'cursor:pointer;font-weight:600'),...content);return box;
  };
+ const changes=data.attribution||[];
+ if(changes.length){
+  const top=changes[0];
+  const headline=top.impact===0?'各项余额均无变化。':
+   '影响最大的是'+top.label+'，余额'+(top.current>top.previous?'增加':'减少')+amount(Math.abs(top.current-top.previous))+'，对净占款的影响为 '+amount(top.impact,true)+'。';
+  const lines=changes.map(r=>[r.label,r.label]);
+  const parts=['previous','current','impact'].map((key,i)=>({
+   period:[same[1]?.period,latest.period,'净额影响'][i],
+   ...Object.fromEntries(changes.map(r=>[r.label,r[key]]))
+  }));
+  card.append(node('strong','占款同比变动归因'),note(headline),
+   fold('逐项核对变动',matrix(parts,'净占款变动分解',false,lines),
+    note('分项按未四舍五入金额合计 '+amount(data.net_change,true)+'。应收、预付及应收款项融资增加会减少净占款。任一期仅有合计时，两期均用合计。')));
+ }else if(data.cash)card.append(note('本期与上年同期净额或明细不可比，暂不归因。'));
+ if(data.cash&&annual.length){
+  const cash=data.cash,fy=annual[0];
+  const heading=node('h3','自由现金流诊断','font-size:1.04rem;margin:16px 0 6px');
+  card.append(heading,note('截至 '+latest.period+' 的近十二个月（TTM）'),
+   node('strong',amount(latest.fcf)+' · 收益率 '+fmt(cash.yield_pct,'%')),
+   note('经营现金流 '+amount(latest.ocf)+'，减购建长期资产付现 '+amount(latest.capex)+'。'),
+   note('自由现金流占合并净利润 '+fmt(latest.fcf_profit_pct,'%')+'，资本开支占经营现金流 '+fmt(latest.capex_ocf_pct,'%')+'。'),
+   note('近五份年报累计 '+amount(cash.five_year_total)+'（可算 '+cash.years_available+' / 5 年，缺年不合计）。'),
+   note(cash.market_cap?'收益率按 TTM 自由现金流除以 '+cash.quote_date+' 总市值 '+amount(cash.market_cap)+' 计算。':'缺少可核对的总市值或日期，收益率留空。'));
+  if(latest.fcf<0)card.append(flag(latest.ocf>0?
+   '经营现金流为正，资本开支超过当期经营现金流。请核对扩产计划、在建工程进度与新增产能利用率。':
+   '经营现金流未能覆盖现金支出。请先核对回款、存货和付款节奏。'));
+  const fields=[['经营现金流','ocf'],['购建长期资产付现','capex'],['自由现金流','fcf'],['合并净利润','net_profit'],
+    ['自由现金流占净利润','fcf_profit_pct','%'],['资本开支占经营现金流','capex_ocf_pct','%'],
+    ['年度现金分红','dividend'],['分红覆盖','dividend_cover',' 倍']];
+  const detail=fold('五年自由现金流与分红覆盖',matrix(annual,'五年现金流',false,fields),
+   note('自由现金流＝经营现金流净额－购建固定资产、无形资产和其他长期资产支付的现金。扩产期关注项目投产回报，成熟期关注维持性投入。合并报表无法直接区分两类支出。'),
+   note('占比只在分母为正时计算。现金分红按对应年度归属的现金分红总额计算，含利息的混合支出不作分红。'));
+  if(Number.isFinite(fy.dividend)){
+   detail.append(note(fy.period+' 年报分红覆盖 '+fmt(fy.dividend_cover,' 倍')+'。'));
+  }else if(Number.isFinite(fy.fcf)){
+   const label=node('label',fy.period.slice(0,4)+' 年度现金分红总额（亿元）');
+   const input=node('input',null,'width:100%;box-sizing:border-box;padding:8px;margin-top:4px');
+   input.type='text';input.inputMode='decimal';input.autocomplete='off';input.placeholder='请按年报填写';
+   const output=note('未取得单列现金分红，暂不计算覆盖倍数。');
+   output.setAttribute('aria-live','polite');
+   input.oninput=()=>{
+    const v=input.value.trim(),div=Number(v)*1e8;
+    const cover=fy.fcf/div;
+    output.textContent=!v?'未取得单列现金分红，暂不计算覆盖倍数。':
+     /^\d+(?:\.\d+)?$/.test(v)&&div>0&&Number.isFinite(div)&&Number.isFinite(cover)?
+      '手填试算 · 年度自由现金流 '+amount(fy.fcf)+' ÷ 现金分红总额＝'+fmt(cover,' 倍')+'。':'请输入大于零的分红总额。';
+   };
+   label.append(input);
+   detail.append(label,output,note('仅在此卡试算，输入不会上传或保存。'));
+  }else detail.append(note('最近年报缺少可用自由现金流，暂不计算分红覆盖。'));
+  card.append(detail);
+ }
  card.append(node('strong','三个同季报告期'),note('“—”表示未取得、冲突或无法计算。可横向滚动查看各期。'));
  if(same.length)card.append(matrix(same,'三个同季报告期'));
  if(annual.length)card.append(fold('近五年年报趋势',matrix(annual,'近五年年报趋势')));

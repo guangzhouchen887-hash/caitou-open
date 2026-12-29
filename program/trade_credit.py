@@ -3,6 +3,7 @@
 Inputs are packed current-version consolidated reports, in yuan. Keep the
 balance snapshot separate from the legacy cycle checks during conflict handling.
 """
+from datetime import date, datetime, timezone, timedelta
 from math import isclose, isfinite
 import re
 
@@ -141,7 +142,68 @@ def _structure(up, down):
     return '双端净额为零'
 
 
-def diagnosis(tables, industry='', name=''):
+def _attribution(now, old, include):
+    """If either period only has the combined line, compare totals in both."""
+    target = _diff(now['net'], old['net'])
+    if target is None:
+        return []
+    changes = []
+
+    def add(label, a, b, sign):
+        changes.append(dict(label=label, current=a, previous=b, impact=(a-b)*sign))
+
+    for side, sign in [('应付', 1), ('应收', -1)]:
+        keys = [side+'账款', side+'票据']
+        if all(r['raw'][k] is not None for k in keys for r in (now, old)):
+            for k in keys:
+                add(k, now['raw'][k], old['raw'][k], sign)
+        else:
+            add(side+'票据及'+side+'账款', _total(now['raw'], side, []),
+                _total(old['raw'], side, []), sign)
+    for label, sign in [('预付款项', -1), ('合同负债', 1), ('预收款项', 1), ('应收款项融资', -1)]:
+        if include or label != '预收款项':
+            add(label, now['raw'][label], old['raw'][label], sign)
+    if not isclose(sum(r['impact'] for r in changes), target, abs_tol=.01, rel_tol=1e-12):
+        return []
+    return sorted(changes, key=lambda r: abs(r['impact']), reverse=True)
+
+
+def _cash_metrics(row, cash, capex, income):
+    period = row['period']
+    key = 'CONSTRUCT_LONG_ASSET'
+    spend = _ttm(capex, period, key)
+    if spend is not None and spend < 0:
+        spend = None
+    profit = _ttm(income, period, 'NETPROFIT')
+    fcf = _diff(row['ocf'], spend)
+    # Only a separately identified full-year cash dividend qualifies.
+    div = _finite(cash.get(period, {}).get('CASH_DIVIDEND')) if period.endswith('12-31') else None
+    if div is not None and div < 0:
+        div = None
+    row.update(capex=spend, fcf=fcf, net_profit=profit, dividend=div,
+               fcf_profit_pct=_pct(fcf, profit), capex_ocf_pct=_pct(spend, row['ocf']),
+               dividend_cover=_finite(fcf / div) if fcf is not None and div and div > 0 else None)
+    if spend is None:
+        row['notes'].append('购建长期资产付现缺失或异常，无法计算自由现金流。')
+
+
+def _cash_summary(now, annual, market_cap, quote_date):
+    values = [row['fcf'] for row in annual if row['fcf'] is not None]
+    cap = _finite(market_cap)
+    try:
+        day = date.fromisoformat(quote_date)
+        today = datetime.now(timezone(timedelta(hours=8))).date()
+        valid = day.isoformat() == quote_date and now['period'] <= quote_date <= today.isoformat()
+    except (TypeError, ValueError):
+        valid = False
+    if not valid or cap is None or cap <= 0:
+        cap = None
+    return dict(five_year_total=_finite(sum(values)) if len(values) == 5 else None,
+                years_available=len(values), market_cap=cap, quote_date=quote_date if cap else '',
+                yield_pct=_pct(now['fcf'], cap))
+
+
+def diagnosis(tables, industry='', name='', *, market_cap=None, quote_date=''):
     """Amounts in CNY, ratios in percent, changes in CNY or percentage points."""
     exclusion = eligibility(industry, name)
     result = dict(state='excluded' if exclusion else 'missing', reason=exclusion or '缺少可核对的报告期。',
@@ -164,10 +226,16 @@ def diagnosis(tables, industry='', name=''):
     result['basis'] = ('合同负债与预收款项合计，需核对预收的业务性质。' if include else
                        '部分期间缺少预收款项，全窗口只计合同负债，未纳入预收款项。')
     rows = {p: _row(p, balance, income, cash, include) for p in periods}
+    capex = {p: {'CONSTRUCT_LONG_ASSET': v} for p, item in tables.get('CAPEX', cash).items()
+             if (v := _finite(item.get('CONSTRUCT_LONG_ASSET'))) is not None and v >= 0}
+    for row in rows.values():
+        _cash_metrics(row, cash, capex, income)
     same = [rows[p] for p in peers]
     now, old, prior = same
     result.update(latest=now, same=same, annual=[rows[p] for p in years],
                   structure=_structure(now['upstream'], now['downstream']))
+    result['attribution'] = _attribution(now, old, include)
+    result['cash'] = _cash_summary(now, result['annual'], market_cap, quote_date)
     if now['net'] is not None:
         result.update(state='ok', reason='')
     else:

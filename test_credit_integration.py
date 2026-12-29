@@ -29,3 +29,27 @@ class CreditIntegration(TestCase):
             self.assertIn('function tradeCreditCard(',page)
         example=json.loads(Path('program/demo_snapshot.json').read_text('utf8'))['rows'][0]
         self.assertTrue(example['demo_research']['trade_credit']['demo'])
+
+    def test_capex_conflict_preserves_ocf_and_cycle(self):
+        day = '2026-05-06'
+        row = dict(REPORT_DATE='2025-12-31', NOTICE_DATE=day, UPDATE_DATE=day,
+                   NETCASH_OPERATE=50, NETPROFIT=100, CONSTRUCT_LONG_ASSET=25)
+
+        def fake(sec, table, fields):
+            if table == 'GCASHFLOW':
+                self.assertIn('CONSTRUCT_LONG_ASSET', fields)
+                return [row, dict(row, CONSTRUCT_LONG_ASSET=70)]
+            return [row]
+
+        with patch.dict(cycle_risk._CACHE, {}, clear=True), patch.object(cycle_risk,'fetch_rows',side_effect=fake) as calls:
+            result, tables = cycle_risk._read_tables('000651', day)
+            self.assertEqual(calls.call_count, 3)
+            self.assertTrue(result['items'][4]['warning'])
+            self.assertEqual(tables['GCASHFLOW']['2025-12-31']['NETCASH_OPERATE'], 50)
+            self.assertEqual(tables['CAPEX']['2025-12-31'], {})
+
+    def test_old_or_future_quote_excluded(self):
+        with patch.object(cycle_risk,'load') as load:
+            for day in ('1990-01-01', '2099-12-31', 'invalid'):
+                cycle_risk.snapshot('000651','家电', market_cap=1234,quote_date=day)
+                self.assertIsNone(load.call_args.kwargs['market_cap'])
