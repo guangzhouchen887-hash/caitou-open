@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>菜投 · 公开研究版 v2.44.0 · 修改于 2026-12-29 07:48:37（北京时间）</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%23e8f7da%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036C31%2026%2026%2018%2015%2017c1%2011%206%2017%2017%2019Z%22%20fill%3D%22%2372a948%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036c0-13%206-23%2019-24-1%2013-7%2022-19%2024Z%22%20fill%3D%22%232c6940%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2042v-9%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Cpath%20d%3D%22M14%2052h36%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Crect%20x%3D%2217%22%20y%3D%2243%22%20width%3D%227%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%2391bd59%22%2F%3E%0A%20%3Crect%20x%3D%2229%22%20y%3D%2240%22%20width%3D%227%22%20height%3D%2211%22%20rx%3D%222%22%20fill%3D%22%235a903d%22%2F%3E%0A%20%3Crect%20x%3D%2241%22%20y%3D%2236%22%20width%3D%227%22%20height%3D%2215%22%20rx%3D%222%22%20fill%3D%22%232c6940%22%2F%3E%0A%3C%2Fsvg%3E%0A" type="image/svg+xml">
+<title>菜投 · 公开研究版 v2.45.0 · 修改于 2026-12-30 10:29:13（北京时间）</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%23e8f7da%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036C31%2026%2026%2018%2015%2017c1%2011%206%2017%2017%2019Z%22%20fill%3D%22%2372a948%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036c0-13%206-23%2019-24-1%2013-7%2022-19%2024Z%22%20fill%3D%22%232c6940%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2042v-9%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Cpath%20d%3D%22M14%2052h36%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Crect%20x%3D%2217%22%20y%3D%2243%22%20width%3D%227%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%2391bd59%22%2F%3E%0A%20%3Crect%20x%3D%2229%22%20y%3D%2240%22%20width%3D%227%22%20height%3D%2211%22%20rx%3D%222%22%20fill%3D%22%235a903d%22%2F%3E%0A%20%3Crect%20x%3D%2241%22%20y%3D%2236%22%20width%3D%227%22%20height%3D%2215%22%20rx%3D%222%22%20fill%3D%22%232c6940%22%2F%3E%0A%3C%2Fsvg%3E%0A" type="image/svg+xml">
 <style>
 :root {
   color-scheme: light;
@@ -440,7 +440,7 @@ footer{margin-block:22px;color:var(--muted);font-size:.86rem}
  <p>演示模式使用虚构数据。可选联网模式由服务器向上游提交股票代码。 查询时会向服务端提交搜索内容；联网查询会向上游发送股票代码。不要输入个人资料或密钥。</p>
  <!-- LOCAL_ADVANCED -->
 </details>
-<footer>公开研究版 v2.44.0 · 修改于 2026-12-29 07:48:37（北京时间）</footer>
+<footer>公开研究版 v2.45.0 · 修改于 2026-12-30 10:29:13（北京时间）</footer>
 <script>
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const get=id=>document.getElementById(id), form=get('filters'), status=get('status'), company=get('company');
@@ -1602,7 +1602,96 @@ function writePermalink(code){
  if(url.hash!==location.hash)history.pushState(null,'',url);
 }
 const readPermalink=()=>new URLSearchParams(location.hash.slice(1)).get('code');
-function cycleRiskControls(code,id,getIndustry=()=>''){
+function researchNotes(code,demo){
+ const key='caitou.researchNotes.v1.'+(demo?'demo.':'real.')+code;
+ const decisions=['继续跟踪','待核','排除'];
+ const panel=el('details'),form=el('form'),status=el('p'),review=el('div'),history=el('div');
+ const period=el('select'),decision=el('select'),reason=el('textarea'),question=el('textarea');
+ const save=el('button','保存研究记录'),download=el('button','导出本公司 JSON');
+ let current=[],source='',occupation=null,loading=false,chosenPeriod='';
+ period.onchange=()=>{chosenPeriod=period.value;};
+ panel.append(el('summary','财报研究记录'),el('p','记录保存在当前浏览器，可导出备份。'),form,status,review,history);
+ status.setAttribute('role','status');
+ for(const [label,input] of [['报告期',period],['判断',decision],['理由',reason],['下期要核对的问题',question]]){
+  const wrapper=el('label',label+' ');wrapper.style.display='block';input.style.maxWidth='100%';
+  wrapper.append(input);form.append(wrapper);
+ }
+ for(const text of decisions)decision.append(el('option',text));
+ decision.value='待核';reason.required=true;reason.maxLength=500;question.maxLength=500;
+ download.type='button';form.append(save,download);
+ const validPeriod=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value);
+ function read(){
+  const records=JSON.parse(localStorage.getItem(key)||'[]');
+  if(!Array.isArray(records)||records.some(r=>!validPeriod(r?.period)||!decisions.includes(r.decision)
+   ||typeof r.reason!=='string'||typeof r.question!=='string'||typeof r.savedAt!=='string'))throw Error('无法读取本地研究记录');
+  return records;
+ }
+ function snapshot(row){
+  const matched=occupation?.latest?.period===row.period;
+  return {source,currency:reportCurrency(row,code),profit:row.profit,ocf:row.ocf,
+   net:matched&&Number.isFinite(occupation.latest.net)?occupation.latest.net:null,
+   netBasis:matched?(occupation.basis||''):''};
+ }
+ function refresh(){
+  review.replaceChildren();history.replaceChildren();
+  let records;
+  try{records=read();}catch(error){status.textContent=error.message;save.disabled=true;download.disabled=true;return;}
+  save.disabled=loading||!period.value;download.disabled=!records.length;
+  const latest=current[0],previous=latest&&records.find(r=>r.period<latest.period);
+  if(previous){
+   const now=snapshot(latest),then=previous.snapshot||{};
+   const sameCurrency=then.currency&&then.currency===now.currency;
+   const sameSeason=previous.period.slice(5)===latest.period.slice(5);
+   const sameReport=sameCurrency&&sameSeason&&then.source&&then.source===now.source;
+   const sameNet=sameCurrency&&then.netBasis&&then.netBasis===now.netBasis;
+   const metrics=[['累计归母净利润','profit',sameReport],['累计经营现金流','ocf',sameReport],['期末净占款','net',sameNet]];
+   const display=v=>Number.isFinite(v)?amount(v):'—';
+   review.append(el('h3','复核上一期研究'),el('p',previous.period+' · '+previous.decision+' · '+previous.reason));
+   if(previous.question)review.append(el('p','待核问题 '+previous.question));
+   review.append(el('small','累计指标只在同季、同币种、同来源时计算差额。占款须读取合并财报，并匹配报告期及口径。'),
+    scrollTable(['指标（亿）',previous.period,latest.period,'差额'],metrics.map(([label,field,comparable])=>[
+     label,display(then[field]),display(now[field]),
+     comparable&&Number.isFinite(then[field])&&Number.isFinite(now[field])?display(now[field]-then[field]):'—'])));
+  }
+  for(const entry of records){
+   const body=el('div');body.append(el('p',entry.reason));
+   if(entry.question)body.append(el('p','待核问题 '+entry.question));
+   body.append(el('small','保存时间 '+entry.savedAt));
+   history.append(disclosure(entry.period+' · '+entry.decision,body));
+  }
+ }
+ form.onsubmit=event=>{
+  event.preventDefault();
+  const row=current.find(r=>r.period===period.value);
+  if(loading||!row||!reason.value.trim()){status.textContent='请选择报告期并填写理由。';return;}
+  try{
+   const records=read();
+   records.unshift({period:row.period,decision:decision.value,reason:reason.value.trim(),question:question.value.trim(),
+    savedAt:new Date().toISOString(),snapshot:snapshot(row)});
+   records.sort((a,b)=>b.period.localeCompare(a.period));
+   localStorage.setItem(key,JSON.stringify(records));
+   reason.value='';question.value='';status.textContent='研究记录已保存。';refresh();
+  }catch(error){status.textContent='保存失败：'+error.message;}
+ };
+ download.onclick=()=>{
+  try{
+   const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,code,demo,records:read()},null,2)],{type:'application/json'}));
+   const link=el('a');link.href=url;link.download=code+'-research.json';link.click();
+   setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }catch(error){status.textContent='导出失败：'+error.message;}
+ };
+ panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
+ return {panel,update(rows,owner,busy){
+  current=[...new Map(rows.filter(r=>validPeriod(r.period)).map(r=>[r.period,r])).values()]
+   .sort((a,b)=>b.period.localeCompare(a.period));
+  source=owner||'';loading=busy;
+  period.replaceChildren(...current.map(row=>el('option',row.period)));
+  if(current.some(row=>row.period===chosenPeriod))period.value=chosenPeriod;
+  refresh();
+ },setOccupation(data){if(occupation!==data){occupation=data;refresh();}}};
+}
+
+function cycleRiskControls(code,id,getIndustry=()=>'',onOccupation=()=>{}){
  const panel=el('details'), button=el('button','读取最新可用财报'), status=el('p'), result=el('div');
  panel.append(el('summary','周期风险 · 五项财报检查、产业链占款与自由现金流'),
    el('p','以下阈值是待回测的研究假设。结果仅用于复核，不计入筛选排名。银行、券商和保险等行业的周转指标不宜套用。'),
@@ -1618,11 +1707,12 @@ function cycleRiskControls(code,id,getIndustry=()=>''){
  panel.checkIndustry=()=>{
   if(requestedIndustry===null||requestedIndustry===(getIndustry()||''))return;
   requestedIndustry=null;
+  onOccupation(null);
   result.replaceChildren();
   status.textContent='行业信息已更新，请重新读取财报以核对适用范围。';
  };
  button.onclick=async()=>{
-  button.disabled=true;result.replaceChildren();status.textContent='正在读取合并财报…';
+  button.disabled=true;result.replaceChildren();onOccupation(null);status.textContent='正在读取合并财报…';
   try{
    const industry=getIndustry()||'';requestedIndustry=industry;
    const query=new URLSearchParams({code});
@@ -1642,6 +1732,7 @@ function cycleRiskControls(code,id,getIndustry=()=>''){
    const scroll=el('div');scroll.className='scroll';
    if(rows.length)scroll.append(table(['指标','状态','输入与计算结果','预警条件'],rows));
    result.replaceChildren(scroll,tradeCreditCard(data.trade_credit||{reason:data.reason},code));
+   onOccupation(data.trade_credit);
   }catch(error){if(id===detailSerial)status.textContent='未能刷新：'+error.message;}
   finally{button.disabled=false;if(remaining())cooldown(button,status);}
  };
@@ -1716,7 +1807,9 @@ async function show(code,{name=code, updateLink=true}={}){
   info.open=!!previous;evidence.replaceChildren(info);brief.refresh();
  }
  const currentIndustry=()=>main?.research?.industry||main?.research?.current?.industry||snapshot?.industry||snapshot?.research?.industry||'';
- const cyclePanel=online&&!hk&&/^(?:00|30|60|68)\d{4}$/.test(code)?cycleRiskControls(code,id,currentIndustry):null;
+ const notes=researchNotes(code,demoMode);
+ blocks.overview.after(notes.panel);
+ const cyclePanel=online&&!hk&&/^(?:00|30|60|68)\d{4}$/.test(code)?cycleRiskControls(code,id,currentIndustry,notes.setOccupation):null;
  if(cyclePanel)blocks.profit.after(cyclePanel);
  const trail=companyQueryTrail(online&&!hk,()=>id===detailSerial);
  if(!online)trail.mark('financial','当前为离线模式');
@@ -1739,6 +1832,8 @@ async function show(code,{name=code, updateLink=true}={}){
   cyclePanel?.checkIndustry();
   const available=main?.rows?.length?main:filings||main;
   updateEvidence();renderFinancials(blocks,snapshot,available,mainLoading,refreshFailed);blocks.overview.prepend(evidence);
+  notes.update(available?.rows?.length?available.rows:snapshot.reports||[],available?.rows?.length?available.source:snapshot.report_source,mainLoading);
+  if(demoMode)notes.setOccupation((snapshot.demo_research||snapshot.research)?.trade_credit);
   const notice=main?.research?.comparison_notice||snapshot.research?.comparison_notice||
    (code==='600036'?'金融行业单独研究，市赚率用于个股历史观察。':'');
   if(notice)blocks.overview.prepend(el('p',notice));
