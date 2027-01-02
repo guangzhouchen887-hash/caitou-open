@@ -130,6 +130,7 @@ def main():
     daily=history_list({})
     offline={'daily':daily,'companies':{r['code']:simple_data.company(r['code']) for r in simple_data.starter_snapshot()}}
     script="""
+const OFFLINE_DEMO=true;
 const offline=__DATA__;
 async function api(path){
  const url=new URL(path,'https://demo.example'), q=(url.searchParams.get('q')||'').normalize('NFKC').toLowerCase().replace(/\\s/g,'');

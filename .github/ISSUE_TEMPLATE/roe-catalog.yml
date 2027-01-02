@@ -1,0 +1,36 @@
+name: 补充公司公告 ROE 核验档案
+description: 提交上市公司历年官方年报 PDF 链接与加权平均 ROE 原值，协助扩充历史市赚率核验样本
+title: "[ROE核验] "
+labels: ["roe-catalog"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢贡献！菜投的历史市赚率只采信可点开核验的官方年报原件（巨潮资讯 / 上交所 / 深交所 PDF）。
+        你也可以先在本机运行 `python -B scripts/fetch_roe_candidates.py 股票代码` 自动拉取官方 PDF 链接和披露日期。
+  - type: input
+    id: company
+    attributes:
+      label: 股票代码与公司名称
+      placeholder: 例如：600887.SH 伊利股份
+    validations:
+      required: true
+  - type: textarea
+    id: entries
+    attributes:
+      label: 年度披露核验清单
+      description: 请逐年列出：报告期（YYYY-12-31）、首次披露日、加权平均 ROE 原值（%）、官方 PDF HTTPS 链接（建议带 #page=页码）。如有后续会计调整请另起一行注明调整公告日。
+      placeholder: |
+        2024-12-31 | 披露日 2025-04-30 | ROE 16.05% | https://static.cninfo.com.cn/...PDF#page=8
+        2023-12-31 | 披露日 2024-04-30 | ROE 20.12% | https://static.cninfo.com.cn/...PDF#page=8
+    validations:
+      required: true
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 核对确认
+      options:
+        - label: 所有链接均为巨潮资讯或交易所官方 HTTPS PDF 原件
+          required: true
+        - label: ROE 为年报原文披露的「加权平均净资产收益率」，非第三方计算值
+          required: true
