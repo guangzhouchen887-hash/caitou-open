@@ -813,9 +813,10 @@ def unavailable_history(sec=None):
 
 def fetch_history(sec):
     from daily_companies import beijing_day
+    import data_provider
     with ThreadPoolExecutor(max_workers=2) as pool:
-        indicators=pool.submit(fetch_indicators,sec)
-        prices=pool.submit(fetch_history_values,sec)
+        indicators=pool.submit(lambda:data_provider.call_or_fallback('fetch_indicators',fetch_indicators,sec))
+        prices=pool.submit(lambda:data_provider.call_or_fallback('fetch_history_values',fetch_history_values,sec))
         try:
             try:
                 reports=indicators.result()
@@ -831,6 +832,7 @@ def fetch_history(sec):
 
 def fetch_analysis(sec, history=False, overview=False):
     from daily_companies import beijing_day
+    import data_provider
     today = beijing_day()
     day = today.isoformat()
 
@@ -842,8 +844,8 @@ def fetch_analysis(sec, history=False, overview=False):
             return default
 
     with ThreadPoolExecutor(max_workers=5) as pool:
-        quote_job = pool.submit(safe,lambda:market_quote(sec,today),{})
-        indicators=fetch_indicators(sec,pages=2 if history else 1)
+        quote_job = pool.submit(safe,lambda:data_provider.call_or_fallback('market_quote',market_quote,sec,today),{})
+        indicators=data_provider.call_or_fallback('fetch_indicators',fetch_indicators,sec,pages=2 if history else 1)
         current = known(indicators,day,strict=True)
         periods = sorted(current,reverse=True)
         if not periods:
@@ -856,10 +858,10 @@ def fetch_analysis(sec, history=False, overview=False):
         older_period=max((row['period'] for row in indicators if row['available_at']<oldest_quote),default=latest)
         equity_periods=set(period for period in periods if period>=older_period)
         equity_periods.update(f'{int(period[:4])-1}{period[4:]}' for period in tuple(equity_periods))
-        balance_job = pool.submit(safe,lambda:statements(sec,'zcfzb',[*sorted(equity_periods,reverse=True),*annual]),[])
-        income_job = pool.submit(safe,lambda:statements(sec,'lrb',[*ttm,*(annual[:5] if history or overview else annual[:1])]),[])
-        historical_job = pool.submit(safe,lambda:fetch_history_values(sec),None) if history else None
-        cash_job = pool.submit(safe,lambda:statements(sec,'xjllb',annual[:5]),[]) if history or overview else None
+        balance_job = pool.submit(safe,lambda:data_provider.call_or_fallback('statements',statements,sec,'zcfzb',[*sorted(equity_periods,reverse=True),*annual]),[])
+        income_job = pool.submit(safe,lambda:data_provider.call_or_fallback('statements',statements,sec,'lrb',[*ttm,*(annual[:5] if history or overview else annual[:1])]),[])
+        historical_job = pool.submit(safe,lambda:data_provider.call_or_fallback('fetch_history_values',fetch_history_values,sec),None) if history else None
+        cash_job = pool.submit(safe,lambda:data_provider.call_or_fallback('statements',statements,sec,'xjllb',annual[:5]),[]) if history or overview else None
 
     quote = quote_job.result()
     balance = normalize(balance_job.result(),sec,{**BALANCE_FIELDS,
