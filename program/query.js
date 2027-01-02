@@ -69,7 +69,7 @@ function evidenceStrip(snapshot,main,history,loading,failed,historyLoading){
  const grid=el('div');grid.className='data-grid';
  for(const [k,v] of items){const cell=el('div');cell.append(el('small',k),el('strong',v));grid.append(cell);}
  const jump=el('button','核对原始财报');jump.type='button';
- jump.onclick=()=>get('detail-source')?.scrollIntoView({block:'start'});
+ jump.onclick=()=>{const sec=get('detail-source');const d=sec?.querySelector('details');if(d)d.open=true;sec?.scrollIntoView({block:'start'});};
  box.append(label,grid,jump,el('small','记录条数不代表年份连续。展开「原始财报」核对公告，缺失项不按零计算。'));
  return box;
 }

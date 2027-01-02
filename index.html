@@ -59,8 +59,10 @@ details>summary+p{margin-block-start:10px}
 .board-read-hint{font-size:.84rem;color:var(--muted);background:var(--wash);border-left:3px solid var(--accent);padding:6px 10px;border-radius:0 8px 8px 0;margin:8px 0}
 
 /* 列表克制按钮与右对齐表头 */
-.row-company-btn{background:transparent!important;border:0!important;padding:2px 0!important;color:var(--deep)!important;font-weight:600;text-align:left;min-height:auto!important;box-shadow:none!important}
-.row-company-btn:hover{color:var(--accent)!important;text-decoration:underline}
+.row-company-btn{background:transparent!important;border:0!important;border-bottom:1px dashed rgba(13,59,42,.35)!important;border-radius:0!important;padding:2px 0!important;color:var(--deep)!important;font-weight:600;text-align:left;min-height:auto!important;box-shadow:none!important}
+.row-company-btn:hover{color:var(--accent)!important;border-bottom-color:var(--accent)!important;text-decoration:none}
+button.row-open-btn{min-height:26px;padding:2px 9px;font-size:.78rem;font-weight:600;border-radius:999px;background:#edf7f1;border:1px solid #93bba2;color:var(--deep);white-space:nowrap}
+button.row-open-btn:not(:disabled):hover{background:var(--deep);border-color:var(--deep);color:#fff}
 .row-cmp-btn{background:var(--wash);border:1px solid var(--line);color:var(--muted);font-size:.76rem;padding:2px 8px;min-height:24px;border-radius:999px;font-weight:500}
 .row-cmp-btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
 th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
@@ -72,9 +74,9 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
 /* 5区全宽公司详情 & Executive Verdict Card */
 .detail-layout{display:block}
 .detail-layout .research-results{display:block}
-.query-trail-pill{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.8rem;color:var(--muted);background:var(--wash);border:1px solid var(--line);border-radius:999px;padding:4px 12px;margin:4px 0 8px}
-.query-trail-pill ol{list-style:none;display:inline-flex;gap:10px;margin:0;padding:0;flex-wrap:wrap}
-.query-trail-pill li{display:inline-flex;gap:4px;font-size:.8rem}
+.query-trail-pill{display:flex;flex-direction:column;align-items:flex-start;gap:6px;font-size:.8rem;color:var(--muted);background:var(--wash);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:4px 0 8px}
+.query-trail-pill ol{list-style:none;display:flex;flex-direction:column;gap:6px;margin:0;padding:0;width:100%}
+.query-trail-pill li{display:flex;flex-wrap:wrap;gap:2px 6px;font-size:.8rem;line-height:1.4}
 .query-trail-pill li span{color:var(--ink);font-weight:600}
 
 #verdictCard{background:var(--paper);border:1px solid #b8d3c5;border-top:4px solid var(--accent);border-radius:12px;padding:18px 20px;margin:10px 0 14px;box-shadow:var(--shadow-md)}
@@ -680,7 +682,7 @@ function evidenceStrip(snapshot,main,history,loading,failed,historyLoading){
  const grid=el('div');grid.className='data-grid';
  for(const [k,v] of items){const cell=el('div');cell.append(el('small',k),el('strong',v));grid.append(cell);}
  const jump=el('button','核对原始财报');jump.type='button';
- jump.onclick=()=>get('detail-source')?.scrollIntoView({block:'start'});
+ jump.onclick=()=>{const sec=get('detail-source');const d=sec?.querySelector('details');if(d)d.open=true;sec?.scrollIntoView({block:'start'});};
  box.append(label,grid,jump,el('small','记录条数不代表年份连续。展开「原始财报」核对公告，缺失项不按零计算。'));
  return box;
 }
@@ -2009,7 +2011,7 @@ async function show(code,{name=code, updateLink=true}={}){
  const nav=el('nav');nav.className='detail-nav';nav.setAttribute('aria-label','详情目录');
  for(const [name,key] of [['概览','overview'],['盈利','profit'],['杜邦','dupont'],['历史估值','valuation'],['神奇公式','magic'],['原始财报','source']]){
   if(hk&&(key==='valuation'||key==='magic'))continue;
-  const button=el('button',name);button.type='button';button.onclick=()=>{if((key==='magic'||key==='source')&&typeof setViewMode==='function')setViewMode('pro');get('detail-'+key)?.scrollIntoView({block:'start'});};nav.append(button);
+  const button=el('button',name);button.type='button';button.onclick=()=>{if(key==='magic'&&typeof setViewMode==='function')setViewMode('pro');const sec=get('detail-'+key);if(key==='source'){const d=sec?.querySelector('details');if(d)d.open=true;}sec?.scrollIntoView({block:'start'});};nav.append(button);
  }
  const controls=el('div');controls.className='actions';
  const watch=el('button','加入观察名单');watch.type='button';
@@ -2040,9 +2042,9 @@ async function show(code,{name=code, updateLink=true}={}){
  blocks.overview.after(notes.panel);
  const cyclePanel=online&&!hk&&/^(?:00|30|60|68)\d{4}$/.test(code)?cycleRiskControls(code,id,currentIndustry,notes.setOccupation):null;
  if(cyclePanel){cyclePanel.classList.add('expert-only');blocks.profit.after(cyclePanel);}
- blocks.magic.classList.add('expert-only');blocks.source.classList.add('expert-only');
+ blocks.magic.classList.add('expert-only');
  const compactBar=el('div');compactBar.id='compactExpandBar';
- const compactText=el('span','当前为精简视图（聚焦研究摘要、核心假设、盈利、杜邦与历史估值）');
+ const compactText=el('span','当前为精简视图（聚焦研究摘要、核心假设、盈利、杜邦、历史估值与原始财报）');
  const compactBtn=el('button','展开全部专业模块');compactBtn.type='button';compactBtn.className='action-primary';
  compactBtn.onclick=()=>setViewMode('pro');
  compactBar.append(compactText,compactBtn);
@@ -2514,9 +2516,11 @@ function companyButton(row,offerCompare=false){
  button.onclick=()=>show(row.code,{name:row.name});
  if(!offerCompare)return button;
  const slot=el('div');slot.className='actions company-actions';
+ const openBtn=el('button','查看财报');openBtn.type='button';openBtn.className='row-open-btn';
+ openBtn.onclick=()=>show(row.code,{name:row.name});
  const cmp=compareButton(row.code,()=>row.name);
  cmp.classList.add('row-cmp-btn');
- slot.append(button,cmp);return slot;
+ slot.append(button,openBtn,cmp);return slot;
 }
 
 const boardNames={ratio:['市赚率','按同一行情日的市赚率从低到高排列。金融行业单独研究，仍可查看个股值。'],
@@ -2609,7 +2613,7 @@ async function load({quiet=false}={}){
   const data=await api('/api/history_list?'+new URLSearchParams({...applied,page}));
   if(id!==listSerial)return;
   online=data.online;if(get('pool').open)refreshPool();page=data.page;dailyDate=data.daily_date;dailyPending=Boolean(data.daily_pending);
-  get('historyFocus').hidden=!online||Boolean(data.demo);
+  get('historyFocus').hidden=!online||Boolean(data.demo)||Boolean(code);
   dailyRetryAt=data.daily_retry_seconds?Date.now()+data.daily_retry_seconds*1000:0;
   demoMode=Boolean(data.demo);if(demoMode)get('prQuickScope').textContent='仅筛演示样本，替换当前查询和其他筛选。';get('demoBanner').hidden=!demoMode;
   if(watchMode!==demoMode){watchMode=demoMode;watched=storage.get(watchKey(),{});compareSet.clear();renderWatch();changeComparison();}
@@ -2634,7 +2638,7 @@ async function load({quiet=false}={}){
   }
   const guide=get('listGuide');
   guide.hidden=!data.rows.length;
-  guide.textContent=code?'找到 '+data.total+' 家公司。点带公司名称的「查看」按钮，打开详情和财报。':'想看哪家公司，就点它那一行的「查看」按钮。';
+  guide.textContent=code?(data.rows.length===1?'已找到该公司并自动打开详情与财报；也可点击下方「查看财报」重新定位。':'找到 '+data.total+' 家公司，点击公司名称或「查看财报」即可打开详情和财报。'):'想看哪家公司，点击公司名称或「查看财报」即可打开详情和财报。';
   const featured=get('filingSamples');
   featured.replaceChildren();
   featured.hidden=!data.featured?.length;
@@ -2667,7 +2671,8 @@ async function load({quiet=false}={}){
    const financialOnly=data.rows.every(r=>r.ratio==null&&r.quote_time==null)&&data.rows.some(r=>r.latest_annual_roe!=null);
    const headings=financialOnly?['年报 ROE %','归母净利润（亿元）']:['五年平均 ROE %','市赚率'];
    list.append(table(['公司','报告期',...headings,...extra.map(key=>filterLabels[key]),...(!financialOnly?['行情日期']:[]),'财报状态'],
-    data.rows.map(r=>[companyButton(r,true),r.report_date||'—',...(financialOnly?[metric(r.latest_annual_roe),amount(r.latest_annual_profit)]:[metric(r.roe),metric(r.ratio)]),...extra.map(key=>metric(r[key])),...(!financialOnly?[shortTime(r.research?.current?.quote_time||r.quote_time)||'—']:[]),[r.has_reports?'有内置财报':online?'点开查财报':'暂无内置财报',operatingLabel(r)].filter(Boolean).join(' · ')])));
+    data.rows.map(r=>[companyButton(r,true),r.report_date||'—',...(financialOnly?[metric(r.latest_annual_roe),amount(r.latest_annual_profit)]:[metric(r.roe),metric(r.ratio)]),...extra.map(key=>metric(r[key])),...(!financialOnly?[shortTime(r.research?.current?.quote_time||r.quote_time)||'—']:[]),[r.has_reports?'有内置财报':online?'可查联网财报':'暂无内置财报',operatingLabel(r)].filter(Boolean).join(' · ')])));
+   if(data.rows.length===1&&code&&!hasFilters(applied)&&!quiet)void show(data.rows[0].code,{name:data.rows[0].name});
   }
   else if(online&&companyCode(code)&&!isHongKong(companyCode(code))&&!hasFilters(applied)&&!data.excluded_rows?.length){
    list.append(el('p','没有内置结果，请查看该代码的联网详情。'));

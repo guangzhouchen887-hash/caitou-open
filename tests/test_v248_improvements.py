@@ -27,8 +27,9 @@ class FiveWeaknessesFixTests(unittest.TestCase):
         for page in (hosted.render_page(), (ROOT / 'index.html').read_text('utf-8')):
             for placeholder in ('__STYLES_CSS__', '__GLOSSARY_JS__', '__VERDICT_CARDS_JS__', '__BRIEF_JS__', '__POOL_JS__', '__QUERY_JS__', '__TRADE_CREDIT_JS__'):
                 self.assertNotIn(placeholder, page, placeholder)
-            for marker in ('id="viewModeToggle"', 'compactExpandBar', 'view-compact', 'expert-only', 'attachGlossaryTips', 'GLOSSARY_TERMS', 'renderVerdictCard', 'button.term-tip'):
+            for marker in ('id="viewModeToggle"', 'compactExpandBar', 'view-compact', 'expert-only', 'attachGlossaryTips', 'GLOSSARY_TERMS', 'renderVerdictCard', 'button.term-tip', 'row-open-btn', '查看财报'):
                 self.assertIn(marker, page, marker)
+            self.assertNotIn("blocks.source.classList.add('expert-only')", page)
         self.assertIn('const OFFLINE_DEMO=true;', (ROOT / 'index.html').read_text('utf-8'))
         self.assertTrue((ROOT / '.github/ISSUE_TEMPLATE/roe-catalog.yml').is_file())
         self.assertTrue((ROOT / '.github/ISSUE_TEMPLATE/bug-report.yml').is_file())
