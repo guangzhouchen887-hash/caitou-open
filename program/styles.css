@@ -55,8 +55,10 @@ details>summary+p{margin-block-start:10px}
 .board-read-hint{font-size:.84rem;color:var(--muted);background:var(--wash);border-left:3px solid var(--accent);padding:6px 10px;border-radius:0 8px 8px 0;margin:8px 0}
 
 /* 列表克制按钮与右对齐表头 */
-.row-company-btn{background:transparent!important;border:0!important;padding:2px 0!important;color:var(--deep)!important;font-weight:600;text-align:left;min-height:auto!important;box-shadow:none!important}
-.row-company-btn:hover{color:var(--accent)!important;text-decoration:underline}
+.row-company-btn{background:transparent!important;border:0!important;border-bottom:1px dashed rgba(13,59,42,.35)!important;border-radius:0!important;padding:2px 0!important;color:var(--deep)!important;font-weight:600;text-align:left;min-height:auto!important;box-shadow:none!important}
+.row-company-btn:hover{color:var(--accent)!important;border-bottom-color:var(--accent)!important;text-decoration:none}
+button.row-open-btn{min-height:26px;padding:2px 9px;font-size:.78rem;font-weight:600;border-radius:999px;background:#edf7f1;border:1px solid #93bba2;color:var(--deep);white-space:nowrap}
+button.row-open-btn:not(:disabled):hover{background:var(--deep);border-color:var(--deep);color:#fff}
 .row-cmp-btn{background:var(--wash);border:1px solid var(--line);color:var(--muted);font-size:.76rem;padding:2px 8px;min-height:24px;border-radius:999px;font-weight:500}
 .row-cmp-btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
 th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
@@ -68,9 +70,9 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
 /* 5区全宽公司详情 & Executive Verdict Card */
 .detail-layout{display:block}
 .detail-layout .research-results{display:block}
-.query-trail-pill{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.8rem;color:var(--muted);background:var(--wash);border:1px solid var(--line);border-radius:999px;padding:4px 12px;margin:4px 0 8px}
-.query-trail-pill ol{list-style:none;display:inline-flex;gap:10px;margin:0;padding:0;flex-wrap:wrap}
-.query-trail-pill li{display:inline-flex;gap:4px;font-size:.8rem}
+.query-trail-pill{display:flex;flex-direction:column;align-items:flex-start;gap:6px;font-size:.8rem;color:var(--muted);background:var(--wash);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:4px 0 8px}
+.query-trail-pill ol{list-style:none;display:flex;flex-direction:column;gap:6px;margin:0;padding:0;width:100%}
+.query-trail-pill li{display:flex;flex-wrap:wrap;gap:2px 6px;font-size:.8rem;line-height:1.4}
 .query-trail-pill li span{color:var(--ink);font-weight:600}
 
 #verdictCard{background:var(--paper);border:1px solid #b8d3c5;border-top:4px solid var(--accent);border-radius:12px;padding:18px 20px;margin:10px 0 14px;box-shadow:var(--shadow-md)}

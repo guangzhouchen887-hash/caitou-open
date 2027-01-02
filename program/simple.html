@@ -963,7 +963,7 @@ async function show(code,{name=code, updateLink=true}={}){
  const nav=el('nav');nav.className='detail-nav';nav.setAttribute('aria-label','详情目录');
  for(const [name,key] of [['概览','overview'],['盈利','profit'],['杜邦','dupont'],['历史估值','valuation'],['神奇公式','magic'],['原始财报','source']]){
   if(hk&&(key==='valuation'||key==='magic'))continue;
-  const button=el('button',name);button.type='button';button.onclick=()=>{if((key==='magic'||key==='source')&&typeof setViewMode==='function')setViewMode('pro');get('detail-'+key)?.scrollIntoView({block:'start'});};nav.append(button);
+  const button=el('button',name);button.type='button';button.onclick=()=>{if(key==='magic'&&typeof setViewMode==='function')setViewMode('pro');const sec=get('detail-'+key);if(key==='source'){const d=sec?.querySelector('details');if(d)d.open=true;}sec?.scrollIntoView({block:'start'});};nav.append(button);
  }
  const controls=el('div');controls.className='actions';
  const watch=el('button','加入观察名单');watch.type='button';
@@ -994,9 +994,9 @@ async function show(code,{name=code, updateLink=true}={}){
  blocks.overview.after(notes.panel);
  const cyclePanel=online&&!hk&&/^(?:00|30|60|68)\d{4}$/.test(code)?cycleRiskControls(code,id,currentIndustry,notes.setOccupation):null;
  if(cyclePanel){cyclePanel.classList.add('expert-only');blocks.profit.after(cyclePanel);}
- blocks.magic.classList.add('expert-only');blocks.source.classList.add('expert-only');
+ blocks.magic.classList.add('expert-only');
  const compactBar=el('div');compactBar.id='compactExpandBar';
- const compactText=el('span','当前为精简视图（聚焦研究摘要、核心假设、盈利、杜邦与历史估值）');
+ const compactText=el('span','当前为精简视图（聚焦研究摘要、核心假设、盈利、杜邦、历史估值与原始财报）');
  const compactBtn=el('button','展开全部专业模块');compactBtn.type='button';compactBtn.className='action-primary';
  compactBtn.onclick=()=>setViewMode('pro');
  compactBar.append(compactText,compactBtn);
@@ -1468,9 +1468,11 @@ function companyButton(row,offerCompare=false){
  button.onclick=()=>show(row.code,{name:row.name});
  if(!offerCompare)return button;
  const slot=el('div');slot.className='actions company-actions';
+ const openBtn=el('button','查看财报');openBtn.type='button';openBtn.className='row-open-btn';
+ openBtn.onclick=()=>show(row.code,{name:row.name});
  const cmp=compareButton(row.code,()=>row.name);
  cmp.classList.add('row-cmp-btn');
- slot.append(button,cmp);return slot;
+ slot.append(button,openBtn,cmp);return slot;
 }
 
 const boardNames={ratio:['市赚率','按同一行情日的市赚率从低到高排列。金融行业单独研究，仍可查看个股值。'],
@@ -1563,7 +1565,7 @@ async function load({quiet=false}={}){
   const data=await api('/api/history_list?'+new URLSearchParams({...applied,page}));
   if(id!==listSerial)return;
   online=data.online;if(get('pool').open)refreshPool();page=data.page;dailyDate=data.daily_date;dailyPending=Boolean(data.daily_pending);
-  get('historyFocus').hidden=!online||Boolean(data.demo);
+  get('historyFocus').hidden=!online||Boolean(data.demo)||Boolean(code);
   dailyRetryAt=data.daily_retry_seconds?Date.now()+data.daily_retry_seconds*1000:0;
   demoMode=Boolean(data.demo);if(demoMode)get('prQuickScope').textContent='仅筛演示样本，替换当前查询和其他筛选。';get('demoBanner').hidden=!demoMode;
   if(watchMode!==demoMode){watchMode=demoMode;watched=storage.get(watchKey(),{});compareSet.clear();renderWatch();changeComparison();}
@@ -1588,7 +1590,7 @@ async function load({quiet=false}={}){
   }
   const guide=get('listGuide');
   guide.hidden=!data.rows.length;
-  guide.textContent=code?'找到 '+data.total+' 家公司。点带公司名称的「查看」按钮，打开详情和财报。':'想看哪家公司，就点它那一行的「查看」按钮。';
+  guide.textContent=code?(data.rows.length===1?'已找到该公司并自动打开详情与财报；也可点击下方「查看财报」重新定位。':'找到 '+data.total+' 家公司，点击公司名称或「查看财报」即可打开详情和财报。'):'想看哪家公司，点击公司名称或「查看财报」即可打开详情和财报。';
   const featured=get('filingSamples');
   featured.replaceChildren();
   featured.hidden=!data.featured?.length;
@@ -1621,7 +1623,8 @@ async function load({quiet=false}={}){
    const financialOnly=data.rows.every(r=>r.ratio==null&&r.quote_time==null)&&data.rows.some(r=>r.latest_annual_roe!=null);
    const headings=financialOnly?['年报 ROE %','归母净利润（亿元）']:['五年平均 ROE %','市赚率'];
    list.append(table(['公司','报告期',...headings,...extra.map(key=>filterLabels[key]),...(!financialOnly?['行情日期']:[]),'财报状态'],
-    data.rows.map(r=>[companyButton(r,true),r.report_date||'—',...(financialOnly?[metric(r.latest_annual_roe),amount(r.latest_annual_profit)]:[metric(r.roe),metric(r.ratio)]),...extra.map(key=>metric(r[key])),...(!financialOnly?[shortTime(r.research?.current?.quote_time||r.quote_time)||'—']:[]),[r.has_reports?'有内置财报':online?'点开查财报':'暂无内置财报',operatingLabel(r)].filter(Boolean).join(' · ')])));
+    data.rows.map(r=>[companyButton(r,true),r.report_date||'—',...(financialOnly?[metric(r.latest_annual_roe),amount(r.latest_annual_profit)]:[metric(r.roe),metric(r.ratio)]),...extra.map(key=>metric(r[key])),...(!financialOnly?[shortTime(r.research?.current?.quote_time||r.quote_time)||'—']:[]),[r.has_reports?'有内置财报':online?'可查联网财报':'暂无内置财报',operatingLabel(r)].filter(Boolean).join(' · ')])));
+   if(data.rows.length===1&&code&&!hasFilters(applied)&&!quiet)void show(data.rows[0].code,{name:data.rows[0].name});
   }
   else if(online&&companyCode(code)&&!isHongKong(companyCode(code))&&!hasFilters(applied)&&!data.excluded_rows?.length){
    list.append(el('p','没有内置结果，请查看该代码的联网详情。'));
