@@ -75,7 +75,7 @@
 2. 菜投桌面版的扫描结果可直接导入，按五年平均 ROE、市赚率、负债率、现金流利润比筛选（缺项单列，不当成零）。每个池最多 **10,000 家**，单文件不超过 **32 MB**。
 3. 输入名称并保存，组合和条件仅保存在当前浏览器，清理站点数据前请另存原文件。导入不会上传文件；联网补数仅逐个发送待补代码，每批最多 20 家，遇限流暂停。查看详情会使用公开站查询口径，可能与桌面快照的日期及指标不同。
 4. 点击详情的「数据依据」，检查来源和日期；限流时优先保留已取得的结果，并注意旧值提示。演示页仅支持本地导入和筛选，不联网补数。
-5. **全 A 股市赚率快照筛选**：可在本机运行 `export_market.py` 导出快照 JSON 并在网页端选择读取（仅浏览器内处理；服务端未配置快照时不提供全市场行情）。导出与自建服务配置见下方「本地运行、可选数据与部署」。
+5. **全 A 股市赚率快照筛选**：可在本机运行 `scripts/export_market.py` 导出快照 JSON 并在网页端选择读取（仅浏览器内处理；服务端未配置快照时不提供全市场行情）。导出与自建服务配置见下方「本地运行、可选数据与部署」。
 
 ## 数据覆盖、计算口径与联网来源
 
@@ -105,7 +105,7 @@
 
 </details>
 
-目前在 **美的集团、贵州茅台、苏泊尔、招商银行、格力电器、五粮液、海康威视** 七个重点样本使用已核对的 2016–2025 年度披露数据（见 [HISTORY_COVERAGE.md](HISTORY_COVERAGE.md)）。历史估值卡显示每家公司覆盖的报告年度和可追溯点数；苏泊尔的调整值按调整公告日期生效。其他公司的可用历史依赖带日期的供应商快照，缺失的报告期逐项显示；历史 PE 沿用行情供应商口径。
+目前在 **美的集团、贵州茅台、苏泊尔、招商银行、格力电器、五粮液、海康威视** 七个重点样本使用已核对的 2016–2025 年度披露数据（见 [HISTORY_COVERAGE.md](docs/HISTORY_COVERAGE.md)）。历史估值卡显示每家公司覆盖的报告年度和可追溯点数；苏泊尔的调整值按调整公告日期生效。其他公司的可用历史依赖带日期的供应商快照，缺失的报告期逐项显示；历史 PE 沿用行情供应商口径。
 
 默认部署配置展示少量真实年报样本。运营者显式启用 `CAITOU_ENABLE_AKSHARE=1` 并安装联网依赖后，才会启动联网模式，可通过 `/healthz` 确认实际模式和程序版本。本仓库的 `render.yaml` 用于自行部署样本版；官方联网站点由独立的 `caitou-full-web` 部署仓库管理，其生产 Blueprint 明确启用联网财报并关闭进程内查询。
 
@@ -138,9 +138,9 @@ python -B hosted.py --real
 
 启动联网版前将环境变量 `CAITOU_THS_CSV` 设为行情 CSV 的绝对路径，文件放在仓库外。仅用于已获授权的行情。支持 UTF-8、GB18030，逗号或制表符分隔；需要六位代码、现价、总市值（元）或总市值（亿元）、行情时间（北京时间 `YYYY-MM-DD HH:MM:SS`），可带名称、所属行业。行情时间应来自数据源，不可用下载时间代替；列名不同需先映射。缺失、重复、无单位或超过七天会回退原行情源。当日文件优先，旧文件与可用网络行情比较时间。只影响沪深个股估值，不更新财报和历史回测。禁用时移除环境变量并重启。请勿上传含持仓的账户文件。
 
-#### 全 A 股市赚率快照（`export_market.py`）
+#### 全 A 股市赚率快照（`scripts/export_market.py`）
 
-在本机运行 `python export_market.py 数据库绝对路径 仓库外文件.json`，选择近 12 批内最新完成且同一行情日的全市场扫描，剔除缺值与未完成五年口径的记录（使用已关闭的数据库）。网页可直接选择生成的 JSON，仅浏览器内读取。
+在本机运行 `python scripts/export_market.py 数据库绝对路径 仓库外文件.json`，选择近 12 批内最新完成且同一行情日的全市场扫描，剔除缺值与未完成五年口径的记录（使用已关闭的数据库）。网页可直接选择生成的 JSON，仅浏览器内读取。
 
 仅本机运行时可设置 `CAITOU_LOCAL_SCAN_DB` 指向数据库。对外服务只配置 `CAITOU_MARKET_SNAPSHOT`，指向经授权可展示的快照绝对路径或 HTTPS 地址。格式为 `day`（`YYYY-MM-DD`）、`total`（股票池总数）、`rows`（代码、名称、PE TTM、五年平均加权 ROE 百分数、上市日 `YYYYMMDD` 组成的数组列表）。启动读取，工作日北京时间 16 至 23 时每半小时检查直至当日数据到达，失败保留进程内旧值；休眠期间不运行。上游须自行更新，勿将个人数据库或密钥上传。未配置时仅支持本地导入。
 
@@ -155,9 +155,9 @@ python -B hosted.py --real
 - 测试脚本已统一整理到 `tests/` 目录，复现离线演示和运行全量测试的命令如下：
 
 ```sh
-python -B build_demo.py
+python -B scripts/build_demo.py
 python -B -m unittest discover -v
-python -B check_disclosed_roe_catalog.py
+python -B scripts/check_disclosed_roe_catalog.py
 ```
 
 Node 端前端校验脚本（如 `node tests/test_pool.cjs` 等）见 [.github/workflows/ci.yml](.github/workflows/ci.yml)。
@@ -173,8 +173,8 @@ Node 端前端校验脚本（如 `node tests/test_pool.cjs` 等）见 [.github/w
 3. 在仓库根目录运行校验脚本与离线测试，确保全部通过后再提交 PR：
 
 ```sh
-python -B check_disclosed_roe_catalog.py
-python -B build_demo.py
+python -B scripts/check_disclosed_roe_catalog.py
+python -B scripts/build_demo.py
 python -B -m unittest discover -v
 ```
 
@@ -184,4 +184,4 @@ python -B -m unittest discover -v
 - **Codex** 参与主要开发、回归测试、文档与发布。
 - **DeepSeek（DS Harness）** 参与独立代码复核和财务口径交叉检查。
 
-当前程序版本 **v2.47.0**。自有代码按 [MIT 许可](LICENSE) 发布。第三方来源、公告和数据沿用各自的使用条件。菜投用于个人研究与学习，不提供个性化投资建议。 [版本记录](PUBLIC_RELEASE.md) · [问题与勘误](https://github.com/guangzhouchen887-hash/caitou-open/issues)
+当前程序版本 **v2.47.0**。自有代码按 [MIT 许可](LICENSE) 发布。第三方来源、公告和数据沿用各自的使用条件。菜投用于个人研究与学习，不提供个性化投资建议。 [版本记录](docs/PUBLIC_RELEASE.md) · [问题与勘误](https://github.com/guangzhouchen887-hash/caitou-open/issues)

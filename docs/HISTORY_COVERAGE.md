@@ -22,4 +22,4 @@ GitHub Actions 每天北京时间 08:17 发起线上冒烟。首页 README 的�
 |五粮液|2021|25.30 → 25.31|[2024-04-29](https://static.cninfo.com.cn/finalpage/2024-04-29/1219873639.PDF#page=3)|21/21|
 |海康威视|2016|34.56 → 34.58|[2018-04-21](https://static.cninfo.com.cn/finalpage/2018-04-21/1204675585.PDF#page=9)|21/21|
 
-[冻结的日期和五年均值](docs/roe_windows.json)覆盖 2021-12-31 至 2026-12-24。逐点用行情日前已披露的最近五个连续年度版本复算，63 点均通过。公告链接与版本见[目录](disclosed_roe_catalog.json)。运行 `python -m unittest test_v241` 可复验窗口和公式，测试用模拟 PE，第三方行情原序列未随包发布。实时行情随查询日滚动。
+[冻结的日期和五年均值](roe_windows.json)覆盖 2021-12-31 至 2026-12-24。逐点用行情日前已披露的最近五个连续年度版本复算，63 点均通过。公告链接与版本见[目录](../disclosed_roe_catalog.json)。运行 `python -m unittest tests.test_v241` 可复验窗口和公式，测试用模拟 PE，第三方行情原序列未随包发布。实时行情随查询日滚动。
