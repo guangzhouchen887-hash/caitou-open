@@ -9,7 +9,7 @@ from threading import Thread
 from unittest.mock import patch
 from urllib.request import ProxyHandler, build_opener
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 PROGRAM = ROOT / 'program'
 if str(PROGRAM) not in sys.path:
     sys.path.insert(0, str(PROGRAM))
@@ -187,7 +187,7 @@ class V23854HttpAndUiAuditTests(unittest.TestCase):
 
     def test_static_xss_and_preset_preservation(self):
         dangerous = re.compile(r'\b(innerHTML|outerHTML|document\.write|insertAdjacentHTML|eval\s*\(|new\s+Function)\b')
-        for rel in ('program/simple.html', 'program/research_backtest.html', 'build_demo.py'):
+        for rel in ('program/simple.html', 'program/research_backtest.html', 'scripts/build_demo.py'):
             self.assertIsNone(dangerous.search((ROOT / rel).read_text('utf-8')), rel)
         js = (PROGRAM / 'simple.html').read_text('utf-8')
         self.assertIn('main_board_only:current.main_board_only,max_lot_cost:current.max_lot_cost,roe_cap:current.roe_cap', js)

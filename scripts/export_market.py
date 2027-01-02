@@ -45,7 +45,7 @@ if __name__=='__main__':
     ap.add_argument('database',type=Path)
     ap.add_argument('output',type=Path)
     a=ap.parse_args()
-    if a.output.suffix.lower()!='.json' or a.output.resolve().is_relative_to(Path(__file__).resolve().parent):
+    if a.output.suffix.lower()!='.json' or a.output.resolve().is_relative_to(Path(__file__).resolve().parent.parent):
         ap.error('仅输出到仓库外的 JSON 文件')
     snap=extract(a.database)
     temp=a.output.with_suffix('.json.tmp')

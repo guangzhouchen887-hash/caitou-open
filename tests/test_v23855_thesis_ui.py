@@ -10,7 +10,7 @@ from threading import Thread
 from unittest.mock import patch
 from urllib.request import ProxyHandler, build_opener
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 PROGRAM = ROOT / 'program'
 if str(PROGRAM) not in sys.path:
     sys.path.insert(0, str(PROGRAM))
@@ -76,7 +76,7 @@ class V23855ThesisAndUiTests(unittest.TestCase):
 
     def test_zero_xss_tokens(self):
         bad = re.compile(r'\b(innerHTML|outerHTML|document\.write|insertAdjacentHTML|eval\s*\(|new\s+Function)\b')
-        for rel in ('program/simple.html', 'program/research_backtest.html', 'build_demo.py', 'program/investment_thesis.py'):
+        for rel in ('program/simple.html', 'program/research_backtest.html', 'scripts/build_demo.py', 'program/investment_thesis.py'):
             txt = (ROOT / rel).read_text(encoding='utf-8')
             self.assertIsNone(bad.search(txt), f'unsafe token in {rel}')
 

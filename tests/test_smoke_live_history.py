@@ -2,7 +2,7 @@ from datetime import date
 import unittest
 from unittest.mock import patch
 
-from smoke_live_history import check_company
+from scripts.smoke_live_history import check_company
 
 
 class LiveSmokeTests(unittest.TestCase):
@@ -15,7 +15,7 @@ class LiveSmokeTests(unittest.TestCase):
             'history':{'points':points,'coverage':{'verified_roe_points':21}}
         }}
 
-    @patch('smoke_live_history.fetch')
+    @patch('scripts.smoke_live_history.fetch')
     def test_rejects_stale_or_wrong_calculation(self, fetch):
         today=date(2026,12,3)
         fetch.return_value=self.sample()

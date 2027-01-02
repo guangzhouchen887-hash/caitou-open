@@ -17,7 +17,7 @@ const context={el,Blob,URL:{createObjectURL(blob){backup=blob;return 'blob:test'
  disclosure:(title,body)=>{const node=el('details',title);node.append(body);return node;},
  scrollTable:(titles,rows)=>{table=rows;return el('table');},
  localStorage:{getItem:key=>saved.get(key),setItem:(key,value)=>saved.set(key,value)}};
-const html=fs.readFileSync(__dirname+'/program/simple.html','utf8');
+const html=fs.readFileSync(__dirname+'/../program/simple.html','utf8');
 vm.runInNewContext(html.slice(html.indexOf('function researchNotes('),html.indexOf('function cycleRiskControls(')),context);
 const old={period:'2025-03-31',profit:2e8,ocf:0};
 const next={period:'2026-03-31',profit:3e8,ocf:1e8};

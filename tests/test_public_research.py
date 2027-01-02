@@ -5,7 +5,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).parent/'program'))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent/'program'))
 from public_research import (current_ratio, detail_valuation, dual_roe_diagnosis, dupont_reports, fetch_indicators, historical_ratio, public_magic,
                              normalize, rank_daily, recent_operating, research_overview, statements, with_revenue)
 

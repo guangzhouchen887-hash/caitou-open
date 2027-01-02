@@ -7,9 +7,9 @@ from unittest.mock import patch
 import hosted
 from disclosed_roe import disclosed_roe
 from public_research import historical_ratio
-import smoke_live_history as smoke
+from scripts import smoke_live_history as smoke
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class BriefAndHistory(unittest.TestCase):

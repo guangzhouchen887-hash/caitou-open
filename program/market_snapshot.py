@@ -29,7 +29,7 @@ def refresh():
     global snapshot
     src=os.getenv('CAITOU_MARKET_SNAPSHOT','')
     if not src and os.getenv('CAITOU_LOCAL_SCAN_DB') and not os.getenv('RENDER'):
-        from export_market import extract
+        from scripts.export_market import extract
         src_data=extract(Path(os.environ['CAITOU_LOCAL_SCAN_DB']))
         candidate=clean(json.dumps(src_data))
         if snapshot is None or candidate['day']>=snapshot['day']:

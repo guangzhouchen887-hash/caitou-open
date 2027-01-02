@@ -71,7 +71,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--site', default='https://caitou-full-web.onrender.com')
     url = parser.parse_args().site.rstrip('/')
-    manifest = Path(__file__).resolve().parent/'program'/'VERSION.json'
+    manifest = Path(__file__).resolve().parent.parent/'program'/'VERSION.json'
     expected = 'v'+json.loads(manifest.read_text('utf-8'))['version']
     status = live_status(url)
     label = str(status.get('version') or '').split()

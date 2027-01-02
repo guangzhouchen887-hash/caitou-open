@@ -7,7 +7,7 @@ from unittest.mock import patch
 import hosted
 from request_budget import Limited
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class ResearchPoolTests(unittest.TestCase):

@@ -4,7 +4,7 @@ const vm=require('node:vm');
 const ctx={document:{createElement:tag=>({
  tag,children:[],style:{},append(...nodes){this.children.push(...nodes);},setAttribute(){}
 })}};
-vm.runInNewContext(fs.readFileSync(__dirname+'/program/trade_credit.js','utf8'),ctx);
+vm.runInNewContext(fs.readFileSync(__dirname+'/../program/trade_credit.js','utf8'),ctx);
 const walk=n=>[n,...n.children.flatMap(walk)];
 const latest={period:'2024-12-31',net:1e8,fcf:3e8,ocf:5e8,capex:2e8,raw:{}};
 const data={latest,same:[latest,{...latest,period:'2023-12-31'}],annual:[latest],

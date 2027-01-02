@@ -21,6 +21,6 @@ class CatalogTests(unittest.TestCase):
                 validate({'schema_version':1,'companies':{sec:[dict(first,**changes)] if changes else [first,first]}})
 
     def test_container_includes_catalog(self):
-        root = Path(__file__).parent
+        root = Path(__file__).resolve().parent.parent
         self.assertIn('!disclosed_roe_catalog.json',(root/'.dockerignore').read_text().splitlines())
         self.assertIn('disclosed_roe_catalog.json',(root/'Dockerfile').read_text())
