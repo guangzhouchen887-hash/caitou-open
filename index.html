@@ -2613,6 +2613,7 @@ async function load({quiet=false}={}){
   const data=await api('/api/history_list?'+new URLSearchParams({...applied,page}));
   if(id!==listSerial)return;
   online=data.online;if(get('pool').open)refreshPool();page=data.page;dailyDate=data.daily_date;dailyPending=Boolean(data.daily_pending);
+  const code=data.query||applied.q||'';
   get('historyFocus').hidden=!online||Boolean(data.demo)||Boolean(code);
   dailyRetryAt=data.daily_retry_seconds?Date.now()+data.daily_retry_seconds*1000:0;
   demoMode=Boolean(data.demo);if(demoMode)get('prQuickScope').textContent='仅筛演示样本，替换当前查询和其他筛选。';get('demoBanner').hidden=!demoMode;
@@ -2622,10 +2623,9 @@ async function load({quiet=false}={}){
   listedCodes=new Set(data.rows.map(row=>row.code));
   displayedDaily=data.boards?data:null;
   get('rankTabs').hidden=!displayedDaily;
-  const code=data.query||applied.q||'';
   get('resetQuery').hidden=!code&&!applied.market&&!hasFilters(applied);
   get('list-title').textContent=dailyDate?(data.demo?'每日名单 · 虚构演示':online?'每日 20 家':'公开年报样本'):'个股查询结果';
-  status.textContent=data.coverage?(data.demo?'虚构演示 · ':'历史快照 · ')+data.coverage.toLocaleString('zh-CN')+' 家'+(data.cutoff?'，财报截止 '+data.cutoff:'')+'；当前 '+data.total.toLocaleString('zh-CN')+' 家。'+(data.source?' '+data.source+'。':''):'本站暂无可展示的内置数据。';
+  status.textContent=(code&&!dailyDate&&online&&!demoMode)?('A 股查询 · 匹配 '+data.total.toLocaleString('zh-CN')+' 家。'):(data.coverage?(data.demo?'虚构演示 · ':'历史快照 · ')+data.coverage.toLocaleString('zh-CN')+' 家'+(data.cutoff?'，财报截止 '+data.cutoff:'')+'；当前 '+data.total.toLocaleString('zh-CN')+' 家。'+(data.source?' '+data.source+'。':''):'本站暂无可展示的内置数据。');
   const extra=activeKeys(applied).filter(key=>!['roe','ratio'].includes(key));
   if(dailyDate){
    const saved=data.rows.filter(r=>r.has_reports).length;
