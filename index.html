@@ -276,6 +276,17 @@ footer{margin-block:22px;color:var(--muted);font-size:.86rem}
  .brief-sheet footer,.brief-sheet small{font-size:8pt}
  .brief-sheet tr,.brief-grid>div{break-inside:avoid}
 }
+/* v2.48: Compact/Pro view toggle & plain-Chinese glossary tooltips */
+#viewModeToggle{background:var(--wash);border:1px solid #b8d3c5;color:var(--deep);font-weight:600}
+#viewModeToggle[aria-pressed="true"]{background:var(--deep);border-color:var(--deep);color:#fff}
+body.view-compact .expert-only{display:none!important}
+body:not(.view-compact) #compactExpandBar{display:none!important}
+#compactExpandBar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0;padding:12px 14px;border:1px dashed #93bba2;border-radius:10px;background:var(--wash);font-size:.9rem;color:var(--ink)}
+.term-tip{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;min-height:18px;margin-left:5px;padding:0;border-radius:999px;border:1px solid #93bba2;background:#fff;color:var(--deep);font-size:11px;font-weight:700;line-height:1;cursor:pointer;vertical-align:middle}
+.term-tip:hover,.term-tip[aria-expanded="true"]{background:var(--deep);border-color:var(--deep);color:#fff}
+.term-tip-pop{display:inline-block;margin-left:6px;padding:3px 9px;border-radius:8px;border:1px solid #b8d3c5;background:#f4faf6;color:var(--ink);font-size:12px;font-weight:400;line-height:1.45;vertical-align:middle;max-width:34rem}
+@media print{.term-tip,.term-tip-pop,#compactExpandBar,#viewModeToggle{display:none!important}}
+
 </style>
 <header class="masthead">
  <div class="brand"><div class="brand-name"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%23e8f7da%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036C31%2026%2026%2018%2015%2017c1%2011%206%2017%2017%2019Z%22%20fill%3D%22%2372a948%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036c0-13%206-23%2019-24-1%2013-7%2022-19%2024Z%22%20fill%3D%22%232c6940%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2042v-9%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Cpath%20d%3D%22M14%2052h36%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Crect%20x%3D%2217%22%20y%3D%2243%22%20width%3D%227%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%2391bd59%22%2F%3E%0A%20%3Crect%20x%3D%2229%22%20y%3D%2240%22%20width%3D%227%22%20height%3D%2211%22%20rx%3D%222%22%20fill%3D%22%235a903d%22%2F%3E%0A%20%3Crect%20x%3D%2241%22%20y%3D%2236%22%20width%3D%227%22%20height%3D%2215%22%20rx%3D%222%22%20fill%3D%22%232c6940%22%2F%3E%0A%3C%2Fsvg%3E%0A" alt="" width="58" height="58"><h1>菜投</h1></div><a class="source-link" href="https://github.com/guangzhouchen887-hash/caitou-open" target="_blank" rel="noopener noreferrer">GitHub 源码</a></div>
@@ -292,6 +303,7 @@ footer{margin-block:22px;color:var(--muted);font-size:.86rem}
   <button type="button" class="wf-step" id="wfStep3"><span class="num-badge">3</span>看透「买入赌什么」与反证</button>
  </div>
  <div class="wf-utils">
+  <button type="button" id="viewModeToggle" aria-pressed="false">精简视图</button>
   <button type="button" id="watchShortcut">观察 0</button>
   <button type="button" id="compareShortcut" aria-controls="comparePanel">比较 · 0 家</button>
  </div>
@@ -932,6 +944,92 @@ function tradeCreditCard(data,code='') {
  return card;
 }
 
+/* Plain-Chinese glossary tooltips for key financial concepts (zero XSS: pure DOM APIs). */
+const GLOSSARY_TERMS = {
+  'D2.2 盈利持续性观察卡': '排查当前低估值是否来自周期景气高点的阶段性暴利，辅助 4 门人工复核。',
+  '产业链上下游占款': '（应付+预收）减去（预付+应收）；正值说明企业占用上下游资金的能力更强。',
+  '自由现金流诊断': '经营活动现金流净额减去购建长期资产付现，衡量真正可自由支配的现金。',
+  '残余收益 P/B': '按当前市净率反推：若未来零增长，企业需要维持多高的 ROE 才能撑住现价。',
+  '历史市赚率': '按历史行情日当时已公告的五年 ROE 复算估值，杜绝用未来财报倒推过去。',
+  '核心假设': '按当前股价反推：买入实质上在押注什么前提成立，以及什么信号会推翻它。',
+  '杜邦拆解': '把 ROE 拆成 净利率 × 总资产周转率 × 权益乘数，看高回报靠盈利能力、效率还是加杠杆。',
+  '神奇公式': '格林布拉特双指标排序：综合盈利收益率（便宜）与经营资本回报率（好生意）。',
+  '市赚率': 'TTM 市盈率 ÷ 五年平均加权 ROE（%）。1 以下通常偏低估，0.5 附近常作为严苛参考锚点。',
+};
+
+const _glossaryKeys = Object.keys(GLOSSARY_TERMS).sort((a, b) => b.length - a.length);
+
+function closeGlossaryTips(exceptBtn) {
+  if (typeof document === 'undefined' || !document.querySelectorAll) return;
+  for (const btn of document.querySelectorAll('.term-tip[aria-expanded="true"]')) {
+    if (btn === exceptBtn) continue;
+    btn.setAttribute('aria-expanded', 'false');
+    const pop = btn.nextElementSibling;
+    if (pop && pop.classList && pop.classList.contains('term-tip-pop')) pop.hidden = true;
+  }
+}
+
+function attachGlossaryTips(root) {
+  if (!root || typeof document === 'undefined' || !root.querySelectorAll) return 0;
+  let added = 0;
+  const targets = root.querySelectorAll('h2, h3, h4, summary, strong');
+  for (const node of targets) {
+    if (node.dataset && node.dataset.glossaryDone === '1') continue;
+    if (node.querySelector && node.querySelector('.term-tip')) {
+      if (node.dataset) node.dataset.glossaryDone = '1';
+      continue;
+    }
+    const text = String(node.textContent || '').trim();
+    if (!text) continue;
+    let matchedKey = null;
+    for (const key of _glossaryKeys) {
+      if (text.includes(key)) {
+        matchedKey = key;
+        break;
+      }
+    }
+    if (!matchedKey) continue;
+    const desc = GLOSSARY_TERMS[matchedKey];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'term-tip';
+    btn.textContent = '?';
+    btn.setAttribute('aria-label', matchedKey + '白话解释');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.title = matchedKey + '：' + desc;
+    const pop = document.createElement('span');
+    pop.className = 'term-tip-pop';
+    pop.setAttribute('role', 'tooltip');
+    pop.hidden = true;
+    pop.textContent = desc;
+    btn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const willOpen = btn.getAttribute('aria-expanded') !== 'true';
+      closeGlossaryTips(willOpen ? btn : null);
+      btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      pop.hidden = !willOpen;
+    });
+    node.append(btn, pop);
+    if (node.dataset) node.dataset.glossaryDone = '1';
+    added += 1;
+  }
+  return added;
+}
+
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('click', () => closeGlossaryTips(null));
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') closeGlossaryTips(null);
+  });
+}
+
+globalThis.caitouGlossary = {
+  TERMS: GLOSSARY_TERMS,
+  attach: attachGlossaryTips,
+  closeAll: closeGlossaryTips,
+};
+
 function table(headers,rows){
  const t=el('table'),h=el('tr'),thead=el('thead'),body=el('tbody');headers.forEach(v=>{const th=el('th',v);th.scope='col';h.append(th);});thead.append(h);t.append(thead);
  for(const values of rows){const r=el('tr');values.forEach(v=>{const cell=el('td',v instanceof Node?null:v??'—');if(v instanceof Node)cell.append(v);else if(/^-?[\d,.]+(?:%| 倍)?$/.test(v??''))cell.className='num';r.append(cell);});body.append(r);}
@@ -1306,7 +1404,7 @@ function showRoeDiagnosis(research,fallback,industry,loading,stale){
   const line=el('p');line.append(el('strong',label+' · '),document.createTextNode(message));
   if(label==='下一步查什么'){
    const jump=el('button','去核对');jump.type='button';
-   jump.onclick=()=>{const section=get(brief.target);if(section?.tagName==='DETAILS')section.open=true;section?.scrollIntoView({block:'start'});};line.append(jump);
+   jump.onclick=()=>{const section=get(brief.target);if(section?.closest?.('.expert-only')&&typeof setViewMode==='function')setViewMode('pro');if(section?.tagName==='DETAILS')section.open=true;section?.scrollIntoView({block:'start'});};line.append(jump);
   }
   box.append(line);
  }
@@ -1562,7 +1660,7 @@ function renderFinancials(target,snapshot,main,loading=false,refreshFailed=false
  if(!hk)overview.append(showValuationReference(research.valuation_reference,loading));
  if(research.recent_operating&&!hk){
   const operating=disclosure('单季扣非检查原值',showOperatingCheck(research.recent_operating));
-  operating.id='detail-operating';overview.append(operating);
+  operating.id='detail-operating';operating.classList.add('expert-only');overview.append(operating);
  }
  if(research.quality_checks&&!hk){
   const qc=research.quality_checks, qcBody=el('div');
@@ -1578,7 +1676,7 @@ function renderFinancials(target,snapshot,main,loading=false,refreshFailed=false
   }
   const hasWarn=checks.some(it=>it.warning===true);
   const qcBox=disclosure('财报排雷体检 · 应计与资产质量'+(hasWarn?'（有复核项）':''),qcBody);
-  qcBox.id='detail-quality';overview.append(qcBox);
+  qcBox.id='detail-quality';qcBox.classList.add('expert-only');overview.append(qcBox);
  }
  if(research.investment_thesis&&!hk&&typeof renderVerdictCard==='function'){
   overview.prepend(renderVerdictCard(research.investment_thesis,research.sustainability_card,research.current,snapshot.name||snapshot.code,snapshot.code));
@@ -1592,7 +1690,7 @@ function renderFinancials(target,snapshot,main,loading=false,refreshFailed=false
   owner||''
  ].filter(Boolean).join(' · ')));
  if(research.sustainability_card&&!hk){
-  overview.append(showSustainabilityCard(research.sustainability_card,research.current,snapshot.name||snapshot.code,snapshot.code));
+  const susNode=showSustainabilityCard(research.sustainability_card,research.current,snapshot.name||snapshot.code,snapshot.code);susNode.classList.add('expert-only');overview.append(susNode);
  }else refreshPriceAnchors=null;
  const industry=main?.industry||research.industry||snapshot.industry;
  if(industry){
@@ -1822,7 +1920,7 @@ async function show(code,{name=code, updateLink=true}={}){
  const nav=el('nav');nav.className='detail-nav';nav.setAttribute('aria-label','详情目录');
  for(const [name,key] of [['概览','overview'],['盈利','profit'],['杜邦','dupont'],['历史估值','valuation'],['神奇公式','magic'],['原始财报','source']]){
   if(hk&&(key==='valuation'||key==='magic'))continue;
-  const button=el('button',name);button.type='button';button.onclick=()=>get('detail-'+key)?.scrollIntoView({block:'start'});nav.append(button);
+  const button=el('button',name);button.type='button';button.onclick=()=>{if((key==='magic'||key==='source')&&typeof setViewMode==='function')setViewMode('pro');get('detail-'+key)?.scrollIntoView({block:'start'});};nav.append(button);
  }
  const controls=el('div');controls.className='actions';
  const watch=el('button','加入观察名单');watch.type='button';
@@ -1849,10 +1947,17 @@ async function show(code,{name=code, updateLink=true}={}){
   info.open=!!previous;evidence.replaceChildren(info);brief.refresh();
  }
  const currentIndustry=()=>main?.research?.industry||main?.research?.current?.industry||snapshot?.industry||snapshot?.research?.industry||'';
- const notes=researchNotes(code,demoMode);
+ const notes=researchNotes(code,demoMode);notes.panel.classList.add('expert-only');
  blocks.overview.after(notes.panel);
  const cyclePanel=online&&!hk&&/^(?:00|30|60|68)\d{4}$/.test(code)?cycleRiskControls(code,id,currentIndustry,notes.setOccupation):null;
- if(cyclePanel)blocks.profit.after(cyclePanel);
+ if(cyclePanel){cyclePanel.classList.add('expert-only');blocks.profit.after(cyclePanel);}
+ blocks.magic.classList.add('expert-only');blocks.source.classList.add('expert-only');
+ const compactBar=el('div');compactBar.id='compactExpandBar';
+ const compactText=el('span','当前为精简视图（聚焦研究摘要、核心假设、盈利、杜邦与历史估值）');
+ const compactBtn=el('button','展开全部专业模块');compactBtn.type='button';compactBtn.className='action-primary';
+ compactBtn.onclick=()=>setViewMode('pro');
+ compactBar.append(compactText,compactBtn);
+ blocks.valuation.after(compactBar);
  const trail=companyQueryTrail(online&&!hk,()=>id===detailSerial);
  if(!online)trail.mark('financial','当前为离线模式');
  const layout=el('div');layout.className='detail-layout';layout.append(trail.panel,research);
@@ -1887,6 +1992,7 @@ async function show(code,{name=code, updateLink=true}={}){
          (numeric(row.roe)?' · 加权 ROE '+metric(row.roe)+'%':'')));
    blocks.overview.prepend(summary);
   }
+  if(typeof attachGlossaryTips==='function')attachGlossaryTips(company);
  }
  function renderHistory(){
   updateEvidence();
@@ -2891,5 +2997,20 @@ renderWatch=function(){_origRenderWatch();const ws=get('watchShortcut');if(ws)ws
 const _origOnInput=form.oninput;
 form.oninput=function(...args){_origOnInput?.apply(this,args);updateFilterSummaryCount();};
 updateFilterSummaryCount();
+const VIEW_MODE_KEY='viewMode';
+function setViewMode(mode){
+ const compact=mode!=='pro';
+ document.body.classList.toggle('view-compact',compact);
+ const btn=get('viewModeToggle');
+ if(btn){
+  btn.textContent=compact?'精简视图（切专业）':'专业视图（切精简）';
+  btn.setAttribute('aria-pressed',compact?'false':'true');
+ }
+ storage.set(VIEW_MODE_KEY,compact?'compact':'pro');
+}
+get('viewModeToggle')?.addEventListener('click',()=>setViewMode(document.body.classList.contains('view-compact')?'pro':'compact'));
+const savedViewMode=storage.get(VIEW_MODE_KEY,'compact');
+setViewMode(savedViewMode==='pro'?'pro':'compact');
+if(typeof attachGlossaryTips==='function')attachGlossaryTips(document.body);
 </script>
 </html>

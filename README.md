@@ -11,11 +11,11 @@
 
 搜一家公司，按顶部 **① 搜公司或选样本 → ② 选框架（可选 D2.2 一键）→ ③ 看透「买入赌什么」与反证** 三步流程，把核心结论、估值刻度尺、净利率回归 / 剔除盈利最高 2 年压力测试、杜邦拆解、产业链占款和原始公告放在同一页核对。
 
-[![打开在线联网版（免费·免 Token）](https://img.shields.io/badge/%E6%89%93%E5%BC%80%E5%9C%A8%E7%BA%BF%E8%81%94%E7%BD%91%E7%89%88-%E5%85%8D%E8%B4%B9%C2%B7%E5%85%8D%20Token-14532d?style=for-the-badge)](https://caitou-full-web.onrender.com/)
-[![直接看美的集团（000333）](https://img.shields.io/badge/%E7%9B%B4%E6%8E%A5%E7%9C%8B%E7%BE%8E%E7%9A%84%E9%9B%86%E5%9B%A2-000333-0f766e?style=for-the-badge)](https://caitou-full-web.onrender.com/#code=000333)
-[![体验离线演示（青禾制造）](https://img.shields.io/badge/%E4%BD%93%E9%AA%8C%E7%A6%BB%E7%BA%BF%E6%BC%94%E7%A4%BA-%E9%9D%92%E7%A6%BE%E5%88%B6%E9%80%A0-475569?style=for-the-badge)](https://caitou-full-web.onrender.com/demo)
+[![秒开离线演示（GitHub Pages · 0 冷启动）](https://img.shields.io/badge/%E7%A7%92%E5%BC%80%E7%A6%BB%E7%BA%BF%E6%BC%94%E7%A4%BA-GitHub%20Pages%20%C2%B7%200%E5%86%B7%E5%90%AF%E5%8A%A8-0f766e?style=for-the-badge)](https://guangzhouchen887-hash.github.io/caitou-open/)
+[![打开在线联网版（免费·查真实 A 股）](https://img.shields.io/badge/%E6%89%93%E5%BC%80%E5%9C%A8%E7%BA%BF%E8%81%94%E7%BD%91%E7%89%88-%E5%85%8D%E8%B4%B9%C2%B7%E5%85%8D%20Token-14532d?style=for-the-badge)](https://caitou-full-web.onrender.com/)
+[![直接看美的集团（000333）](https://img.shields.io/badge/%E7%9B%B4%E6%8E%A5%E7%9C%8B%E7%BE%8E%E7%9A%84%E9%9B%86%E5%9B%A2-000333-475569?style=for-the-badge)](https://caitou-full-web.onrender.com/#code=000333)
 
-<sub>免费托管实例（Render）首次唤醒约需 30 秒。无须注册或填写 Token，行情与财报以打开页面时显示的日期为准。</sub>
+<sub>推荐新访客先点 **GitHub Pages 秒开离线演示**（0.5 秒打开「青禾制造」完整功能）；查真实 A 股请切换 Render 联网版（免费实例首次唤醒约 30 秒，无须注册或填写 Token）。</sub>
 
 [![菜投联网版的美的集团个股概览与核心假设](docs/midea-overview.png)](https://caitou-full-web.onrender.com/#code=000333)
 
@@ -25,7 +25,7 @@
 
 | 模块 | 主要功能 |
 | --- | --- |
-| **估值与核心押注** | TTM PE 与五年年报加权 ROE 均值计算市赚率（PR），对照 TTM ROE 口径；内建 6 类押注判定、净利率回归 / 剔除峰 2 年压力测试与估值刻度尺 |
+| **估值与核心押注** | TTM PE 与五年年报加权 ROE 均值计算市赚率（PR），对照 TTM ROE 口径；内建 6 类押注判定、净利率回归 / 剔除峰 2 年压力测试与估值刻度尺；默认**精简视图**一键切换专业视图，核心术语附 `?` 白话解释 |
 | **杜邦与 D2.2 观察卡** | 合并净利率、总资产周转率、权益乘数拆解；只读 D2.2 盈利持续性观察卡、口径 A 周期预警与 Markdown 决策卡复制 |
 | **产业链占款与自由现金流** | 三期同季 / 五年年报上下游净占款拆解、上年同期变动归因、自由现金流收益率及手动现金分红覆盖倍数测算 |
 | **一页研报与研究记录** | 一键生成 A4 可打印 / 保存 PDF 的「一页研究报告」；按财报期记录判断、理由与待核问题，保存在当前浏览器并支持 JSON 导出 |
@@ -134,6 +134,10 @@ python -B hosted.py --real
 <details>
 <summary>同花顺行情文件与全 A 股市赚率快照（本地可选配置）</summary>
 
+#### 可插拔数据源接口（`CAITOU_DATA_PROVIDER`）
+
+核心计算层与上游取数层已通过 `program/data_provider.py` 解耦。默认使用免费东方财富 / 腾讯 / AKShare 接口；高阶用户可通过环境变量 `CAITOU_DATA_PROVIDER=module.path:factory_or_class` 接入自建或 Tushare 等稳定数据源，任意返回 `NotImplemented` 的方法会自动回退到默认免费源。
+
 #### 同花顺行情文件（`CAITOU_THS_CSV`）
 
 启动联网版前将环境变量 `CAITOU_THS_CSV` 设为行情 CSV 的绝对路径，文件放在仓库外。仅用于已获授权的行情。支持 UTF-8、GB18030，逗号或制表符分隔；需要六位代码、现价、总市值（元）或总市值（亿元）、行情时间（北京时间 `YYYY-MM-DD HH:MM:SS`），可带名称、所属行业。行情时间应来自数据源，不可用下载时间代替；列名不同需先映射。缺失、重复、无单位或超过七天会回退原行情源。当日文件优先，旧文件与可用网络行情比较时间。只影响沪深个股估值，不更新财报和历史回测。禁用时移除环境变量并重启。请勿上传含持仓的账户文件。
@@ -160,7 +164,7 @@ python -B -m unittest discover -v
 python -B scripts/check_disclosed_roe_catalog.py
 ```
 
-Node 端前端校验脚本（如 `node tests/test_pool.cjs` 等）见 [.github/workflows/ci.yml](.github/workflows/ci.yml)。
+Node 端前端校验脚本（如 `node tests/test_pool.cjs`、`node tests/test_glossary.cjs` 等）见 [.github/workflows/ci.yml](.github/workflows/ci.yml)。
 
 </details>
 
@@ -168,7 +172,14 @@ Node 端前端校验脚本（如 `node tests/test_pool.cjs` 等）见 [.github/w
 
 开源版历史市赚率的公信力来自逐年可点开的官方年报 PDF 链接。欢迎按以下流程通过 PR 补充新的公司公告核验数据：
 
-1. 从巨潮资讯或交易所官网找到目标公司连续年份的原始年度报告 PDF（记录报告期 `period`、首次披露日 `ann`、版本可用日 `available_at`、加权平均 ROE 原值 `roe` 与官方 HTTPS 链接 `source_url`）。
+1. 可先用辅助脚本半自动从巨潮资讯拉取年报 PDF 候选链接和公告日（仅生成模板，`roe` 留空待人工核验，绝不编造数字）：
+
+```sh
+python -B scripts/fetch_roe_candidates.py --list-preset
+python -B scripts/fetch_roe_candidates.py 600887 600900 --years 2016 2025 --out candidates.json
+```
+
+   或手动从巨潮资讯/交易所官网找到目标公司连续年份的原始年度报告 PDF（记录报告期 `period`、首次披露日 `ann`、版本可用日 `available_at`、加权平均 ROE 原值 `roe` 与官方 HTTPS 链接 `source_url`）。
 2. 按现有格式只需补充 [disclosed_roe_catalog.json](disclosed_roe_catalog.json)，程序直接读取目录。调整值另起一条，保留首次披露日，按新公告日期填写版本可用日。存在冲突时先提交勘误。
 3. 在仓库根目录运行校验脚本与离线测试，确保全部通过后再提交 PR：
 
