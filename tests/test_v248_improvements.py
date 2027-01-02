@@ -23,13 +23,17 @@ class FiveWeaknessesFixTests(unittest.TestCase):
         dockerignore = (ROOT / '.dockerignore').read_text('utf-8').splitlines()
         self.assertIn('!program/styles.css', dockerignore)
         self.assertIn('!program/glossary.js', dockerignore)
+        self.assertIn('!program/verdict_cards.js', dockerignore)
         for page in (hosted.render_page(), (ROOT / 'index.html').read_text('utf-8')):
-            for placeholder in ('__STYLES_CSS__', '__GLOSSARY_JS__', '__BRIEF_JS__', '__POOL_JS__', '__QUERY_JS__', '__TRADE_CREDIT_JS__'):
+            for placeholder in ('__STYLES_CSS__', '__GLOSSARY_JS__', '__VERDICT_CARDS_JS__', '__BRIEF_JS__', '__POOL_JS__', '__QUERY_JS__', '__TRADE_CREDIT_JS__'):
                 self.assertNotIn(placeholder, page, placeholder)
-            for marker in ('id="viewModeToggle"', 'compactExpandBar', 'view-compact', 'expert-only', 'attachGlossaryTips', 'GLOSSARY_TERMS'):
+            for marker in ('id="viewModeToggle"', 'compactExpandBar', 'view-compact', 'expert-only', 'attachGlossaryTips', 'GLOSSARY_TERMS', 'renderVerdictCard', 'button.term-tip'):
                 self.assertIn(marker, page, marker)
+        self.assertIn('const OFFLINE_DEMO=true;', (ROOT / 'index.html').read_text('utf-8'))
+        self.assertTrue((ROOT / '.github/ISSUE_TEMPLATE/roe-catalog.yml').is_file())
+        self.assertTrue((ROOT / '.github/ISSUE_TEMPLATE/bug-report.yml').is_file())
 
     def test_zero_xss_across_new_and_updated_frontend_files(self):
         bad = re.compile(r'\b(innerHTML|outerHTML|document\.write|insertAdjacentHTML|eval\s*\(|new\s+Function)\b')
-        for rel in ('program/simple.html', 'program/glossary.js', 'program/styles.css', 'program/data_provider.py', 'scripts/fetch_roe_candidates.py'):
+        for rel in ('program/simple.html', 'program/glossary.js', 'program/verdict_cards.js', 'program/styles.css', 'program/data_provider.py', 'scripts/fetch_roe_candidates.py'):
             self.assertIsNone(bad.search((ROOT / rel).read_text('utf-8')), rel)

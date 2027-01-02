@@ -29,7 +29,7 @@ def configure():
 
 def render_page(standalone=False):
     citations = latest_citations()
-    return (PROGRAM/'simple.html').read_text('utf-8').replace('__LATEST_FILINGS__',json.dumps(citations).replace('<',r'\u003c')).replace('__POOL_JS__',(PROGRAM/'pool.js').read_text('utf-8')).replace('__STYLES_CSS__',(PROGRAM/'styles.css').read_text('utf-8')).replace('__GLOSSARY_JS__',(PROGRAM/'glossary.js').read_text('utf-8')).replace('__TRADE_CREDIT_JS__',(PROGRAM/'trade_credit.js').read_text('utf-8')).replace('__BRIEF_JS__',(PROGRAM/'brief.js').read_text('utf-8')).replace('__QUERY_JS__',(PROGRAM/'query.js').read_text('utf-8')).replace('__VERSION_LABEL__','公开研究版 '+VERSION_LABEL).replace(
+    return (PROGRAM/'simple.html').read_text('utf-8').replace('__LATEST_FILINGS__',json.dumps(citations).replace('<',r'\u003c')).replace('__POOL_JS__',(PROGRAM/'pool.js').read_text('utf-8')).replace('__STYLES_CSS__',(PROGRAM/'styles.css').read_text('utf-8')).replace('__GLOSSARY_JS__',(PROGRAM/'glossary.js').read_text('utf-8')).replace('__VERDICT_CARDS_JS__',(PROGRAM/'verdict_cards.js').read_text('utf-8')).replace('__TRADE_CREDIT_JS__',(PROGRAM/'trade_credit.js').read_text('utf-8')).replace('__BRIEF_JS__',(PROGRAM/'brief.js').read_text('utf-8')).replace('__QUERY_JS__',(PROGRAM/'query.js').read_text('utf-8')).replace('__VERSION_LABEL__','公开研究版 '+VERSION_LABEL).replace(
         '__PR_CHANGE_JS__',(PROGRAM/'pr_change.js').read_text('utf-8')).replace(
         '__PR_BACKTEST__',(PROGRAM/'research_backtest.html').read_text('utf-8')).replace(
         '__WORKSPACE_NOTICE__','演示模式使用虚构数据。可选联网模式由服务器向上游提交股票代码。').replace(

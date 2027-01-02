@@ -1,0 +1,27 @@
+name: 财报口径勘误 / Bug 反馈
+description: 反馈数据口径误差、页面显示问题或异常报错
+title: "[反馈] "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: surface
+    attributes:
+      label: 发生环境
+      options:
+        - 在线联网版（caitou-full-web.onrender.com）
+        - 秒开离线演示（GitHub Pages）
+        - 本地运行（hosted.py / index.html）
+    validations:
+      required: true
+  - type: input
+    id: stock
+    attributes:
+      label: 涉及股票代码与报告期（可选）
+      placeholder: 例如：000333 / 2025-12-31
+  - type: textarea
+    id: detail
+    attributes:
+      label: 问题描述与预期结果
+      description: 请说明当前看到的结果、你核对的官方公告或预期值（如涉及财报口径请附官方公告链接）。
+    validations:
+      required: true

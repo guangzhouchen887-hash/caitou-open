@@ -22,5 +22,6 @@ jobs:
       - run: node tests/test_cash.cjs
       - run: node tests/test_research_notes.cjs
       - run: node tests/test_glossary.cjs
+      - run: node tests/test_verdict_cards.cjs
       - run: python -B scripts/build_demo.py
       - run: git diff --exit-code -- index.html program/demo_snapshot.json

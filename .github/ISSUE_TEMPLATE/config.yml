@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 秒开离线演示（GitHub Pages · 0 冷启动）
+    url: https://guangzhouchen887-hash.github.io/caitou-open/
+    about: 体验青禾制造完整虚构样本（无需等待免费实例唤醒）
+  - name: 在线联网版（Render · 查真实 A 股）
+    url: https://caitou-full-web.onrender.com/
+    about: 免费免 Token 查询沪深 A 股与港股基础财报
