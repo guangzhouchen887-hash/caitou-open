@@ -9,7 +9,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import ProxyHandler, build_opener
 
-PROGRAM = Path(__file__).resolve().parent / 'program'
+PROGRAM = Path(__file__).resolve().parent.parent / 'program'
 if str(PROGRAM) not in sys.path:
     sys.path.insert(0, str(PROGRAM))
 

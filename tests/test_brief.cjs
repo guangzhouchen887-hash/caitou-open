@@ -6,9 +6,9 @@ const ctx={
   isHongKong:()=>false, reviewedAnnualLinks:{}, safeSource:()=>null,
   el:(tag,text='')=>({tag,text,children:[],append(...nodes){this.children.push(...nodes);}})
 };
-const html=fs.readFileSync(__dirname+'/program/simple.html','utf8');
+const html=fs.readFileSync(__dirname+'/../program/simple.html','utf8');
 vm.runInNewContext(html.slice(html.indexOf('function isFinancialResearch('),html.indexOf('function showRoeDiagnosis(')),ctx);
-vm.runInNewContext(fs.readFileSync(__dirname+'/program/brief.js','utf8'),ctx);
+vm.runInNewContext(fs.readFileSync(__dirname+'/../program/brief.js','utf8'),ctx);
 const show=ctx.historyEvidence;
 assert.match(show(null,false,false),/未加载/);
 assert.match(show(null,true,false),/不适用/);

@@ -12,8 +12,8 @@ function el(tag,text=''){
 const walk=n=>[n,...n.children.flatMap(walk)];
 const content=n=>walk(n).map(x=>x.textContent).join(' ');
 const ctx={document:{createElement:el},URLSearchParams,el,detailSerial:1,remaining:()=>0};
-vm.runInNewContext(fs.readFileSync(__dirname+'/program/trade_credit.js','utf8'),ctx);
-const html=fs.readFileSync(__dirname+'/program/simple.html','utf8');
+vm.runInNewContext(fs.readFileSync(__dirname+'/../program/trade_credit.js','utf8'),ctx);
+const html=fs.readFileSync(__dirname+'/../program/simple.html','utf8');
 assert.equal(html.split('__TRADE_CREDIT_JS__').length,2);
 assert.match(html,/港股的票据/);
 vm.runInNewContext(html.slice(html.indexOf('function cycleRiskControls('),html.indexOf('function companyQueryTrail(')),ctx);

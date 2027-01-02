@@ -1,6 +1,6 @@
 import sys
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).parent/'program'))
+sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'program'))
 import unittest
 import investment_thesis as it
 

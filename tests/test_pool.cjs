@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {readPoolCSV,poolCode}=require('./program/pool.js');
+const {readPoolCSV,poolCode}=require('../program/pool.js');
 const rows=readPoolCSV('\uFEFF代码,公司,五年平均ROE(%),市赚率,负债率(%),现金流/利润,备注\r\n000333,"样本, ""甲""",25,0.5,30,-1,"多行\n备注"\r\n600036,另一个样本,,0,,0,不上传');
 assert.equal(rows.length,2);
 assert.equal(rows[0].name,'样本, "甲"');

@@ -10,7 +10,7 @@ from threading import Thread
 from unittest.mock import patch
 from urllib.request import ProxyHandler, build_opener
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 PROGRAM = ROOT / 'program'
 if str(PROGRAM) not in sys.path:
     sys.path.insert(0, str(PROGRAM))

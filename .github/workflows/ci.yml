@@ -15,11 +15,11 @@ jobs:
           python-version: '3.12'
       - run: python -B -m unittest discover
       - run: python -B check_disclosed_roe_catalog.py
-      - run: node test_pool.cjs
-      - run: node test_brief.cjs
-      - run: node test_summary.cjs
-      - run: node test_trade_credit.cjs
-      - run: node test_cash.cjs
-      - run: node test_research_notes.cjs
+      - run: node tests/test_pool.cjs
+      - run: node tests/test_brief.cjs
+      - run: node tests/test_summary.cjs
+      - run: node tests/test_trade_credit.cjs
+      - run: node tests/test_cash.cjs
+      - run: node tests/test_research_notes.cjs
       - run: python -B build_demo.py
       - run: git diff --exit-code -- index.html program/demo_snapshot.json

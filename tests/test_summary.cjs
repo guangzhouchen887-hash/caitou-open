@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
-const html=fs.readFileSync(__dirname+'/program/simple.html','utf8');
+const html=fs.readFileSync(__dirname+'/../program/simple.html','utf8');
 const ctx={
  numeric:Number.isFinite,metric:String,amount:String,displayedDaily:null,
  isHongKong:code=>code.endsWith('.HK'),document:{createTextNode:String},
@@ -9,7 +9,7 @@ const ctx={
  disclosure:(label,...children)=>({...ctx.el('details',label),children}),scrollTable:()=>null,
 };
 vm.runInNewContext(html.slice(html.indexOf('function firstLookRoe('),html.indexOf('function showValuationReference(')),ctx);
-const demo=require('./program/demo_snapshot.json').rows[0];
+const demo=require('../program/demo_snapshot.json').rows[0];
 const r=demo.demo_research;
 const summary=(research,industry='',code=demo.code,stale=false)=>JSON.stringify(
  ctx.showRoeDiagnosis(research,{code,ratio:99},industry,false,stale));

@@ -6,7 +6,7 @@ import unittest
 from datetime import date, datetime
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / 'program'))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'program'))
 import hk_research as hk
 import simple_data
 
