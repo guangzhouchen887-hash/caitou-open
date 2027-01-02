@@ -659,6 +659,14 @@ def market_quote(sec, today):
         except (OSError,ValueError):
             return None
 
+    from ths_export import quote as imported_quote
+    imported = imported_quote(sec, today)
+    accepted = {}
+    if imported:
+        accepted = verified(*imported)
+        if accepted and imported[1].date() == today:
+            return accepted
+
     try:
         rows = get('ulist.np/get',{'secids':secid,'fields':'f12,f14,f20,f124,f100,f2','fltt':2}).get('diff') or []
         if isinstance(rows,dict):
@@ -667,7 +675,7 @@ def market_quote(sec, today):
             stamp = number(row.get('f124'))
             if row.get('f12') == code and stamp and stamp > 0:
                 quote=verified(number(row.get('f20')),datetime.fromtimestamp(stamp,BEIJING),row.get('f100'),SOURCE,row.get('f14'),row.get('f2'))
-                if quote:return quote
+                if quote:return accepted if accepted and accepted['time'] > quote['time'] else quote
     except (OSError,ValueError,OverflowError):
         pass
     try:
@@ -678,11 +686,13 @@ def market_quote(sec, today):
             stamp=datetime.strptime(values[30],'%Y%m%d%H%M%S').replace(tzinfo=BEIJING)
             quote=verified(cap*1e8 if cap else None,stamp,None,'腾讯行情',values[1],values[3])
             if quote:
+                if accepted and accepted['time'] > quote['time']:
+                    return accepted
                 quote['industry']=fallback_industry()
                 return quote
     except (OSError,ValueError):
         pass
-    return {}
+    return accepted
 
 
 def statements(sec, table, dates):

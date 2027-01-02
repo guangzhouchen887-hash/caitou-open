@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 PROGRAM = Path(__file__).resolve().parent / 'program'
 sys.path.insert(0,str(PROGRAM))
 import simple_data
+import market_snapshot
 from request_budget import Limited, client
 from public_research import rank_daily
 from version_info import VERSION_LABEL
@@ -94,6 +95,8 @@ class Gateway(BaseHTTPRequestHandler):
                 return self.response(200,render_page().encode('utf-8'),'text/html; charset=utf-8')
             if path.path=='/demo':
                 return self.response(200,(PROGRAM.parent/'index.html').read_bytes(),'text/html; charset=utf-8')
+            if path.path=='/api/market-snapshot':
+                return self.response(200,market_snapshot.snapshot or {})
             if path.path=='/healthz':
                 demo=simple_data.snapshot_metadata().get('demo')
                 mode='demo' if demo else 'live' if os.getenv('CAITOU_AKSHARE')=='1' else 'sample'
@@ -146,6 +149,9 @@ if __name__=='__main__':
     if '--real' in sys.argv:
         os.environ.update(CAITOU_REAL_SAMPLE='1', CAITOU_ENABLE_AKSHARE='1')
     configure()
+    if '--serve' in sys.argv:
+        os.environ.pop('CAITOU_LOCAL_SCAN_DB',None)
+    market_snapshot.start()
     port=int(os.getenv('PORT','8046'))
     address='0.0.0.0' if '--serve' in sys.argv else '127.0.0.1'
     with ThreadingHTTPServer((address,port),Gateway) as server:

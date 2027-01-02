@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>菜投 · 公开研究版 v2.46.0 · 修改于 2027-01-01 14:48:56（北京时间）</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%23e8f7da%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036C31%2026%2026%2018%2015%2017c1%2011%206%2017%2017%2019Z%22%20fill%3D%22%2372a948%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036c0-13%206-23%2019-24-1%2013-7%2022-19%2024Z%22%20fill%3D%22%232c6940%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2042v-9%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Cpath%20d%3D%22M14%2052h36%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Crect%20x%3D%2217%22%20y%3D%2243%22%20width%3D%227%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%2391bd59%22%2F%3E%0A%20%3Crect%20x%3D%2229%22%20y%3D%2240%22%20width%3D%227%22%20height%3D%2211%22%20rx%3D%222%22%20fill%3D%22%235a903d%22%2F%3E%0A%20%3Crect%20x%3D%2241%22%20y%3D%2236%22%20width%3D%227%22%20height%3D%2215%22%20rx%3D%222%22%20fill%3D%22%232c6940%22%2F%3E%0A%3C%2Fsvg%3E%0A" type="image/svg+xml">
+<title>菜投 · 公开研究版 v2.47.0 · 修改于 2027-01-02 19:39:57（北京时间）</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%23e8f7da%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036C31%2026%2026%2018%2015%2017c1%2011%206%2017%2017%2019Z%22%20fill%3D%22%2372a948%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2036c0-13%206-23%2019-24-1%2013-7%2022-19%2024Z%22%20fill%3D%22%232c6940%22%2F%3E%0A%20%3Cpath%20d%3D%22M32%2042v-9%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Cpath%20d%3D%22M14%2052h36%22%20stroke%3D%22%232c6940%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%3Crect%20x%3D%2217%22%20y%3D%2243%22%20width%3D%227%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%2391bd59%22%2F%3E%0A%20%3Crect%20x%3D%2229%22%20y%3D%2240%22%20width%3D%227%22%20height%3D%2211%22%20rx%3D%222%22%20fill%3D%22%235a903d%22%2F%3E%0A%20%3Crect%20x%3D%2241%22%20y%3D%2236%22%20width%3D%227%22%20height%3D%2215%22%20rx%3D%222%22%20fill%3D%22%232c6940%22%2F%3E%0A%3C%2Fsvg%3E%0A" type="image/svg+xml">
 <style>
 :root {
   color-scheme: light;
@@ -296,10 +296,34 @@ footer{margin-block:22px;color:var(--muted);font-size:.86rem}
   <button type="button" id="compareShortcut" aria-controls="comparePanel">比较 · 0 家</button>
  </div>
 </nav>
+<details class="box" id="marketScreen">
+ <summary>全 A 股市赚率筛选 · 收盘快照</summary>
+ <p>使用菜投导出的 JSON 快照。<a href="https://github.com/guangzhouchen887-hash/caitou-open#全-a-股市赚率快照" target="_blank" rel="noreferrer">查看生成方法</a></p>
+ <p>市赚率 = TTM 市盈率 ÷ 五年平均加权 ROE（20% 按 20 计）。只列正市盈率、正 ROE 且五年齐全的公司。与今日 20 家样本分开。</p>
+ <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+ <label>市赚率上限 <input id="mkMax" type="number" min="0" step="any" value="0.5" style="width:6em"></label>
+ <label>平均 ROE 下限（%） <input id="mkMin" type="number" min="0" step="any" value="10" style="width:6em"></label>
+ <label>上市满（年） <input id="mkAge" type="number" min="0" step="1" value="5" style="width:5em"></label>
+ <label><input type="checkbox" id="mkST" checked> 排除 ST</label>
+ <button type="button" id="mkAll">清除条件</button>
+ </div>
+ <p><label>导入本机快照（JSON，不上传） <input id="mkFile" type="file" accept=".json"></label></p>
+ <p id="mkInfo" role="status">加载中…</p><div id="mkRows"></div>
+ <button type="button" id="mkPrev" disabled>上一页</button> <span id="mkPage"></span> <button type="button" id="mkNext" disabled>下一页</button>
+</details>
+
 <section aria-labelledby="list-title">
 <form id="filters">
  <div class="search-row"><select id="searchMarket" aria-label="按名称查询的市场"><option value="">A 股</option><option value="HK">港股（含 H 股）</option></select><input id="q" aria-label="股票代码或公司名称" placeholder="公司名称或股票代码（如 00700.HK）" maxlength="80" autocomplete="off">
  <button type="submit" id="searchBtn">查询</button><button type="button" id="resetQuery" hidden>回到今日名单</button></div>
+ <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0" role="group" aria-label="市赚率快筛">
+  <strong>市赚率快筛</strong>
+  <button type="button" data-pr-max="0.5">≤ 0.5</button>
+  <button type="button" data-pr-max="0.8">≤ 0.8</button>
+  <button type="button" data-pr-max="1">≤ 1.0</button>
+  <button type="button" data-pr-max="">不限</button>
+  <small id="prQuickScope">仅筛今日 20 家 A 股样本，替换当前查询和其他筛选。自定义上限请展开筛选指标。</small>
+ </div>
  <details id="filterDrawer"><summary id="filterSummary">筛选指标（可选）</summary>
   <div class="filter-groups">
    <div class="filter-col"><h4>核心质量门槛</h4>
@@ -458,7 +482,7 @@ footer{margin-block:22px;color:var(--muted);font-size:.86rem}
  <p>演示模式使用虚构数据。可选联网模式由服务器向上游提交股票代码。 查询时会向服务端提交搜索内容；联网查询会向上游发送股票代码。不要输入个人资料或密钥。</p>
  <!-- LOCAL_ADVANCED -->
 </details>
-<footer>公开研究版 v2.46.0 · 修改于 2027-01-01 14:48:56（北京时间）</footer>
+<footer>公开研究版 v2.47.0 · 修改于 2027-01-02 19:39:57（北京时间）</footer>
 <script>
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const get=id=>document.getElementById(id), form=get('filters'), status=get('status'), company=get('company');
@@ -2237,6 +2261,56 @@ async function compareCompanies(){
   if(id===compareSerial)get('runComparison').disabled=compareSet.size<2;
  }
 }
+function initMarket(){
+ const ids=['mkMax','mkMin','mkAge','mkST'];
+ let snap=null, page=0,serial=0;
+ function draw(){
+  if(!snap)return;
+  const [max,min,age,st]=ids.map(get);
+  const box=get('mkRows'),info=get('mkInfo');
+  box.replaceChildren();get('mkPrev').disabled=get('mkNext').disabled=true;get('mkPage').textContent='';
+  if([max,min,age].some(n=>!n.checkValidity())){info.textContent='请检查筛选值，上市年限需填非负整数。';return;}
+  const until=Number(snap.day.replaceAll('-',''))-Number(age.value)*10000;
+  const result=snap.rows.filter(([code,name,pe,roe,start])=>
+   (!max.value||pe/roe<=Number(max.value))&&roe>=Number(min.value)&&
+   (!Number(age.value)||(/^\d{8}$/.test(start)&&Number(start)<=until))&&
+   (!st.checked||!/^S?\*?ST/i.test(name.trim())));
+  const pages=Math.ceil(result.length/30);
+  page=Math.max(0,Math.min(page,pages-1));
+  info.textContent=snap.origin+' · 行情日 '+snap.day+' · 股票池 '+snap.total+' 家 · 可计算 '+snap.rows.length+' 家 · 符合 '+result.length+' 家（按市赚率升序）';
+  if(!result.length)return;
+  const rows=result.slice(page*30,page*30+30).map(([code,name,pe,roe])=>[code,name,pe.toFixed(2),roe.toFixed(2),(pe/roe).toFixed(3)]);
+  box.append(scrollTable(['代码','名称','PE（TTM）','平均 ROE %','市赚率'],rows));
+  get('mkPage').textContent=(page+1)+' / '+pages;
+  get('mkPrev').disabled=!page;get('mkNext').disabled=page+1>=pages;
+ }
+ async function load(file){
+  const id=++serial;
+  try{
+   if(file&&file.size>4000000)throw Error();
+   const data=file?JSON.parse(await file.text()):await (await fetch('/api/market-snapshot')).json();
+   if(id!==serial)return;
+   if(!data?.rows?.length||!/^\d{4}-\d{2}-\d{2}$/.test(data.day)||!Number.isInteger(data.total)||data.rows.length>data.total||
+      !data.rows.every(([c,n,p,r,l])=>/^\d{6}$/.test(c)&&typeof n==='string'&&Number.isFinite(p)&&Number.isFinite(r)&&p>0&&r>0&&typeof l==='string'))throw Error();
+   data.rows.sort((a,b)=>a[2]/a[3]-b[2]/b[3]||String(a[0]).localeCompare(String(b[0])));
+   snap={...data,origin:file?'本机文件':'服务器快照'};page=0;draw();
+  }catch(e){
+   if(id!==serial)return;
+   snap=null;get('mkRows').replaceChildren();get('mkPage').textContent='';
+   get('mkNext').disabled=get('mkPrev').disabled=true;
+   get('mkInfo').textContent=file?'文件不符合菜投快照格式，请重新选择。':'尚无服务器快照，请导入本机 JSON。';
+  }
+ }
+ ids.forEach(id=>get(id).oninput=()=>{page=0;draw()});
+ get('mkAll').onclick=()=>{ids.slice(0,3).forEach(id=>get(id).value='');get('mkST').checked=false;page=0;draw()};
+ get('mkPrev').onclick=()=>{page--;draw()};get('mkNext').onclick=()=>{page++;draw()};
+ get('mkFile').onchange=e=>{if(e.target.files[0])load(e.target.files[0])};
+ if(location.protocol==='file:'||location.pathname==='/demo')get('mkInfo').textContent='离线演示，请导入本机 JSON。';
+ else load();
+}
+initMarket();
+if(location.hash==="#marketScreen")get("marketScreen").open=true;
+
 function companyButton(row,offerCompare=false){
  const label=row.name&&row.name!==row.code?row.name+' '+row.code:row.code;
  const button=el('button',label);
@@ -2342,7 +2416,7 @@ async function load({quiet=false}={}){
   online=data.online;if(get('pool').open)refreshPool();page=data.page;dailyDate=data.daily_date;dailyPending=Boolean(data.daily_pending);
   get('historyFocus').hidden=!online||Boolean(data.demo);
   dailyRetryAt=data.daily_retry_seconds?Date.now()+data.daily_retry_seconds*1000:0;
-  demoMode=Boolean(data.demo);get('demoBanner').hidden=!demoMode;
+  demoMode=Boolean(data.demo);if(demoMode)get('prQuickScope').textContent='仅筛演示样本，替换当前查询和其他筛选。';get('demoBanner').hidden=!demoMode;
   if(watchMode!==demoMode){watchMode=demoMode;watched=storage.get(watchKey(),{});compareSet.clear();renderWatch();changeComparison();}
   if(dailyDate)for(const row of data.rows)dailyRows.set(row.code,row);
   const list=get('companies');list.replaceChildren();
@@ -2417,6 +2491,17 @@ async function load({quiet=false}={}){
 const readFilters=()=>({...Object.fromEntries(Object.keys(filterLabels).map(key=>[key,get(key).value])),exclude_deterioration:get('exclude_deterioration').checked?'1':'',exclude_cycle:get('exclude_cycle').checked?'1':'',min_roe8:get('min_roe8').checked?'1':'',main_board_only:get('main_board_only').checked?'1':'',max_lot_cost:get('max_lot_cost').value,roe_cap:get('roe_cap').value});
 function fillFilters(values={}){for(const key of Object.keys(filterLabels))get(key).value=values[key]??'';get('exclude_deterioration').checked=values.exclude_deterioration==='1';get('exclude_cycle').checked=values.exclude_cycle==='1';get('min_roe8').checked=values.min_roe8==='1';get('main_board_only').checked=values.main_board_only==='1';get('max_lot_cost').value=values.max_lot_cost??'';get('roe_cap').value=values.roe_cap??'';}
 function closeCompany(){cancelDetail(null);detailSerial++;refreshPriceAnchors=null;company.hidden=true;writePermalink(null);}
+for(const button of form.querySelectorAll('[data-pr-max]')){
+ button.onclick=()=>{
+  get('q').value='';
+  get('searchMarket').value='';
+  fillFilters({ratio:button.dataset.prMax});
+  board='ratio';
+  get('frameworkNotice').textContent='';
+  updateFilterSummaryCount();
+  form.requestSubmit();
+ };
+}
 get('applyD2Preset').onclick=()=>{
  const current=readFilters();
  fillFilters({roe:'8',ratio:'0.5',std:'',debt:'',cash:'0.9',positive:'5',exclude_deterioration:'',exclude_cycle:'1',min_roe8:'1',main_board_only:current.main_board_only,max_lot_cost:current.max_lot_cost,roe_cap:current.roe_cap});
