@@ -30,6 +30,10 @@ class FiveWeaknessesFixTests(unittest.TestCase):
             for marker in ('id="viewModeToggle"', 'compactExpandBar', 'view-compact', 'expert-only', 'attachGlossaryTips', 'GLOSSARY_TERMS', 'renderVerdictCard', 'button.term-tip', 'row-open-btn', '查看财报'):
                 self.assertIn(marker, page, marker)
             self.assertNotIn("blocks.source.classList.add('expert-only')", page)
+            # Regression guard: `const code` must be declared before referencing `code` in load()
+            load_start = page.index('async function load({quiet=false}={})')
+            load_body = page[load_start:load_start + 2500]
+            self.assertLess(load_body.index('const code='), load_body.index("get('historyFocus').hidden"))
         self.assertIn('const OFFLINE_DEMO=true;', (ROOT / 'index.html').read_text('utf-8'))
         self.assertTrue((ROOT / '.github/ISSUE_TEMPLATE/roe-catalog.yml').is_file())
         self.assertTrue((ROOT / '.github/ISSUE_TEMPLATE/bug-report.yml').is_file())
